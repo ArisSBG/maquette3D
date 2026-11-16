@@ -1,0 +1,129 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Charte CHART : bleu #002B6A (primaire), jaune #F9C918 (secondaire), rouge #E20023 (CTA).
+ * Les variables suivent la convention shadcn/ui pour que les composants générés
+ * par la CLI shadcn prennent directement les couleurs de la marque.
+ */
+:root {
+  --radius: 0.625rem;
+
+  --chart-blue: #002b6a;
+  --chart-blue-900: #001a42;
+  --chart-blue-700: #0a3d87;
+  --chart-blue-50: #eef3fb;
+  --chart-yellow: #f9c918;
+  --chart-yellow-100: #fdf1c2;
+  --chart-red: #e20023;
+  --chart-red-700: #b8001c;
+
+  --background: #ffffff;
+  --foreground: #0d1b33;
+  --card: #ffffff;
+  --card-foreground: #0d1b33;
+  --popover: #ffffff;
+  --popover-foreground: #0d1b33;
+  --primary: var(--chart-blue);
+  --primary-foreground: #ffffff;
+  --secondary: var(--chart-yellow);
+  --secondary-foreground: var(--chart-blue-900);
+  --muted: #f3f5f9;
+  --muted-foreground: #5b6578;
+  --accent: var(--chart-blue-50);
+  --accent-foreground: var(--chart-blue);
+  --destructive: var(--chart-red);
+  --destructive-foreground: #ffffff;
+  --cta: var(--chart-red);
+  --cta-foreground: #ffffff;
+  --border: #e2e7ef;
+  --input: #d5dce7;
+  --ring: var(--chart-blue-700);
+
+  --sidebar: var(--chart-blue);
+  --sidebar-foreground: #dbe5f5;
+  --sidebar-primary: var(--chart-yellow);
+  --sidebar-primary-foreground: var(--chart-blue-900);
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+}
+
+@theme inline {
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --color-chart-blue: var(--chart-blue);
+  --color-chart-blue-900: var(--chart-blue-900);
+  --color-chart-blue-700: var(--chart-blue-700);
+  --color-chart-blue-50: var(--chart-blue-50);
+  --color-chart-yellow: var(--chart-yellow);
+  --color-chart-yellow-100: var(--chart-yellow-100);
+  --color-chart-red: var(--chart-red);
+  --color-chart-red-700: var(--chart-red-700);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "tnum" 0;
+  }
+  /* Chiffres tabulaires pour les prix et références */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * Motif « traits de coupe » : clin d'œil aux repères d'imprimerie,
+ * utilisé en décor discret sur les fonds bleus.
+ */
+@utility crop-marks {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(ellipse at 70% 40%, black 10%, transparent 70%);
+}

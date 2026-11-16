@@ -1,0 +1,416 @@
+// CHART Studio 3D — schéma de données.
+// Les champs JSON (config de maquette, règles de prix, projecteurs…) sont validés
+// par les schémas zod de src/lib/schemas avant toute écriture.
+// Les enums sont la source de vérité des statuts : ils sont réexportés en zod
+// (src/lib/schemas/enums.ts) pour être partagés client / serveur / admin.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ROOT
+  OWNER
+  WORKER
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AssetKind {
+  MODEL_SOURCE
+  MODEL_OPTIMIZED
+  THUMBNAIL
+  PRODUCT_IMAGE
+  CUSTOMER_UPLOAD
+  CUSTOMER_UPLOAD_PREVIEW
+  VIEW_CLEAN
+  VIEW_WATERMARKED
+  VIEW_ZIP
+  PRODUCTION_PNG
+  PRODUCTION_PDF
+  WATERMARK_LOGO
+  OG_IMAGE
+}
+
+enum Bucket {
+  PUBLIC
+  PRIVATE
+}
+
+enum PrintMethod {
+  DECAL
+  UV
+}
+
+enum MockupStatus {
+  DRAFT
+  EXPORTED
+  DELIVERED
+}
+
+enum QuoteStatus {
+  NEW
+  IN_PROGRESS
+  QUOTE_SENT
+  ACCEPTED
+  REJECTED
+  DELIVERED
+}
+
+enum QuoteChannel {
+  WEB
+  WHATSAPP
+}
+
+enum JobState {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ViewAngle {
+  FRONT
+  RIGHT
+  BACK
+  LEFT
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  name           String
+  passwordHash   String
+  role           Role
+  active         Boolean        @default(true)
+  legacyId       Int?           @unique
+  lastLoginAt    DateTime?
+  assignedQuotes QuoteRequest[]
+  auditLogs      AuditLog[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model ProductCategory {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  active      Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  legacyId    Int?      @unique
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id               String          @id @default(cuid())
+  categoryId       String
+  category         ProductCategory @relation(fields: [categoryId], references: [id])
+  name             String
+  slug             String          @unique
+  description      String?
+  status           ProductStatus   @default(DRAFT)
+  /// Prix de base unitaire en FCFA (entier, sans décimales)
+  basePrice        Int
+  minQuantity      Int             @default(1)
+  sortOrder        Int             @default(0)
+  /// GLB optimisé servi au client (bucket public)
+  modelAssetId     String?         @unique
+  modelAsset       Asset?          @relation("ProductModel", fields: [modelAssetId], references: [id], onDelete: SetNull)
+  /// GLB d'origine tel qu'uploadé (bucket privé)
+  sourceAssetId    String?         @unique
+  sourceAsset      Asset?          @relation("ProductSource", fields: [sourceAssetId], references: [id], onDelete: SetNull)
+  thumbnailAssetId String?         @unique
+  thumbnailAsset   Asset?          @relation("ProductThumbnail", fields: [thumbnailAssetId], references: [id], onDelete: SetNull)
+  /// Caméras des 4 vues + vue initiale (zod : CameraPreset)
+  cameraPreset     Json?
+  legacyId         Int?            @unique
+  zones            PrintZone[]
+  colors           ProductColor[]
+  options          ProductOption[]
+  pricingRule      PricingRule?
+  mockups          Mockup[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([status, categoryId])
+}
+
+model Asset {
+  id                String      @id @default(cuid())
+  kind              AssetKind
+  bucket            Bucket
+  /// Clé de l'objet dans le bucket S3
+  key               String      @unique
+  mime              String
+  bytes             Int
+  width             Int?
+  height            Int?
+  dpi               Int?
+  triangles         Int?
+  sha256            String?
+  /// Rapport d'optimisation, avertissements, page PDF d'origine…
+  meta              Json?
+  createdAt         DateTime    @default(now())
+  productModel      Product?    @relation("ProductModel")
+  productSource     Product?    @relation("ProductSource")
+  productThumbnail  Product?    @relation("ProductThumbnail")
+  mockupView        MockupView?
+  uploadOriginal    MockupUpload? @relation("UploadOriginal")
+  uploadPreview     MockupUpload? @relation("UploadPreview")
+  productionPng     ProductionFile? @relation("ProductionPng")
+  productionPdf     ProductionFile? @relation("ProductionPdf")
+
+  @@index([kind])
+}
+
+model PrintZone {
+  id               String      @id @default(cuid())
+  productId        String
+  product          Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// "front", "back", "full_wrap"…
+  slug             String
+  /// Nom affiché : « Devant »
+  name             String
+  /// print_zone_<slug> (méthode UV) ou mesh cible de la projection (méthode DECAL)
+  meshName         String
+  method           PrintMethod
+  widthMm          Float
+  heightMm         Float
+  targetDpi        Int         @default(300)
+  bleedMm          Float       @default(3)
+  safeMarginMm     Float       @default(0)
+  /// DECAL : position, normale, rotation, profondeur en mètres (zod : DecalProjector)
+  projector        Json?
+  /// Zone legacy full_wrap : bornes UV globales + inversions (zod : LegacyUvTransform)
+  uvTransform      Json?
+  /// Placement par défaut du premier visuel (zod : LayerTransform)
+  defaultTransform Json?
+  /// Supplément par pièce en FCFA si la zone est imprimée
+  surcharge        Int         @default(0)
+  /// Vrai tant que l'admin n'a pas validé les dimensions (zones importées)
+  needsReview      Boolean     @default(false)
+  sortOrder        Int         @default(0)
+
+  @@unique([productId, slug])
+}
+
+model ProductColor {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  hex       String
+  /// roughness, metalness, sheen… (zod : MaterialSettings)
+  material  Json?
+  isDefault Boolean @default(false)
+  sortOrder Int     @default(0)
+  legacyId  Int?    @unique
+  mockups   Mockup[]
+}
+
+/// Option configurable : « Taille », « Finition », « Grammage »…
+model ProductOption {
+  id        String        @id @default(cuid())
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  code      String
+  label     String
+  required  Boolean       @default(true)
+  sortOrder Int           @default(0)
+  values    OptionValue[]
+
+  @@unique([productId, code])
+}
+
+model OptionValue {
+  id              String        @id @default(cuid())
+  optionId        String
+  option          ProductOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  label           String
+  /// FCFA ajoutés par pièce (peut être négatif)
+  priceModifier   Int           @default(0)
+  /// Multiplicateur optionnel du prix unitaire (ex. 1.15)
+  priceMultiplier Float?
+  isDefault       Boolean       @default(false)
+  sortOrder       Int           @default(0)
+}
+
+model PricingRule {
+  id        String   @id @default(cuid())
+  productId String   @unique
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Paliers de quantité (zod : PricingTiers)
+  tiers     Json
+  /// Frais fixes, suppléments… (zod : PricingExtras)
+  extras    Json?
+  updatedAt DateTime @updatedAt
+}
+
+model Mockup {
+  id              String           @id @default(cuid())
+  /// MQ-XXXXXXXX — conservée lors de la migration Laravel
+  reference       String           @unique
+  /// Jeton public du lien partageable /m/<token>
+  publicToken     String           @unique
+  /// Hash du jeton d'édition invité (cookie httpOnly)
+  editTokenHash   String?
+  productId       String
+  product         Product          @relation(fields: [productId], references: [id])
+  colorId         String?
+  color           ProductColor?    @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  title           String?
+  /// MockupConfig v2 (zod) — positions en mm dans le repère de chaque zone
+  config          Json
+  /// design_config Laravel brut, conservé en lecture seule
+  legacyConfig    Json?
+  isLegacy        Boolean          @default(false)
+  quantity        Int              @default(1)
+  /// Prix indicatif calculé par le serveur (FCFA)
+  indicativePrice Int?
+  status          MockupStatus     @default(DRAFT)
+  /// Nom / email du client (maquettes importées depuis un compte Laravel)
+  customerName    String?
+  customerEmail   String?
+  views           MockupView[]
+  uploads         MockupUpload[]
+  productionFiles ProductionFile[]
+  quotes          QuoteRequest[]
+  legacyId        Int?             @unique
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([status, createdAt])
+  @@index([productId])
+}
+
+model MockupView {
+  id          String    @id @default(cuid())
+  mockupId    String
+  mockup      Mockup    @relation(fields: [mockupId], references: [id], onDelete: Cascade)
+  angle       ViewAngle
+  watermarked Boolean
+  assetId     String    @unique
+  asset       Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([mockupId, angle, watermarked])
+}
+
+/// Logo ou visuel envoyé par le client (bucket privé)
+model MockupUpload {
+  id              String   @id @default(cuid())
+  mockupId        String?
+  mockup          Mockup?  @relation(fields: [mockupId], references: [id], onDelete: SetNull)
+  /// Fichier tel qu'envoyé
+  originalAssetId String   @unique
+  originalAsset   Asset    @relation("UploadOriginal", fields: [originalAssetId], references: [id], onDelete: Cascade)
+  /// Version exploitable (SVG assaini, PDF rasterisé, image normalisée)
+  previewAssetId  String?  @unique
+  previewAsset    Asset?   @relation("UploadPreview", fields: [previewAssetId], references: [id], onDelete: SetNull)
+  originalName    String
+  /// Empreinte de session invité (hash) pour vérifier que l'upload appartient au client
+  ownerKeyHash    String?
+  status          JobState @default(PENDING)
+  error           String?
+  createdAt       DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+model ProductionFile {
+  id         String   @id @default(cuid())
+  mockupId   String
+  mockup     Mockup   @relation(fields: [mockupId], references: [id], onDelete: Cascade)
+  zoneSlug   String
+  pngAssetId String?  @unique
+  pngAsset   Asset?   @relation("ProductionPng", fields: [pngAssetId], references: [id], onDelete: SetNull)
+  pdfAssetId String?  @unique
+  pdfAsset   Asset?   @relation("ProductionPdf", fields: [pdfAssetId], references: [id], onDelete: SetNull)
+  state      JobState @default(PENDING)
+  error      String?
+  /// Hash de la config de la zone : on ne regénère que si elle a changé
+  configHash String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([mockupId, zoneSlug, configHash])
+}
+
+model QuoteRequest {
+  id              String       @id @default(cuid())
+  mockupId        String?
+  mockup          Mockup?      @relation(fields: [mockupId], references: [id], onDelete: SetNull)
+  channel         QuoteChannel
+  name            String?
+  phone           String?
+  email           String?
+  quantity        Int?
+  message         String?
+  indicativePrice Int?
+  status          QuoteStatus  @default(NEW)
+  assigneeId      String?
+  assignee        User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  /// [{ at, userId, text }] (zod : QuoteNotes)
+  notes           Json         @default("[]")
+  legacyId        Int?         @unique
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  resolvedAt      DateTime?
+
+  @@index([status, createdAt])
+  @@index([mockupId])
+}
+
+/// Réglages du filigrane (une seule ligne, id = 1)
+model WatermarkSetting {
+  id          Int      @id @default(1)
+  logoAssetId String?
+  opacity     Float    @default(0.4)
+  /// tile | center | corner (zod : WatermarkMode)
+  mode        String   @default("tile")
+  /// Taille du logo relative à la largeur de l'image
+  scale       Float    @default(0.25)
+  active      Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+}
+
+/// Réglages divers clé/valeur (numéro WhatsApp, emails de notification…)
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// "product.publish", "quote.status", "user.create"…
+  action    String
+  entity    String
+  entityId  String
+  diff      Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+/// Compteurs du rate limit (rate-limiter-flexible, stockage Postgres)
+model RateLimit {
+  key    String   @id
+  points Int
+  expire DateTime?
+}
