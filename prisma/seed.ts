@@ -13,7 +13,10 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { PrismaClient, type Prisma } from "../src/generated/prisma/client";
+import { processModelSource, storeModelSource } from "../src/server/models";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -25,6 +28,8 @@ const TEST_USERS = [
 
 interface DemoProduct {
   slug: string;
+  /** GLB procédural de assets/placeholders (pnpm assets:placeholders) */
+  placeholder: string;
   name: string;
   category: string;
   description: string;
@@ -45,14 +50,15 @@ const CATEGORIES = [
 const PRODUCTS: DemoProduct[] = [
   {
     slug: "t-shirt-col-rond",
+    placeholder: "t-shirt.glb",
     name: "T-shirt col rond",
     category: "textile",
     description: "T-shirt coton 160 g/m², impression devant et dos.",
     basePrice: 3500,
     minQuantity: 10,
     zones: [
-      { slug: "front", name: "Devant", meshName: "body", method: "DECAL", widthMm: 280, heightMm: 350, bleedMm: 0, safeMarginMm: 10, surcharge: 0, sortOrder: 1 },
-      { slug: "back", name: "Dos", meshName: "body", method: "DECAL", widthMm: 300, heightMm: 400, bleedMm: 0, safeMarginMm: 10, surcharge: 1500, sortOrder: 2 },
+      { slug: "front", name: "Devant", meshName: "body", method: "DECAL", widthMm: 280, heightMm: 350, projector: { position: [0, 0.4, 0.13], rotation: [0, 0, 0], depth: 0.12 }, bleedMm: 0, safeMarginMm: 10, surcharge: 0, sortOrder: 1 },
+      { slug: "back", name: "Dos", meshName: "body", method: "DECAL", widthMm: 300, heightMm: 400, projector: { position: [0, 0.4, -0.13], rotation: [0, Math.PI, 0], depth: 0.12 }, bleedMm: 0, safeMarginMm: 10, surcharge: 1500, sortOrder: 2 },
     ],
     colors: [
       { name: "Blanc", hex: "#FFFFFF", isDefault: true, material: { roughness: 0.92, sheen: 0.4 } },
@@ -81,13 +87,14 @@ const PRODUCTS: DemoProduct[] = [
   },
   {
     slug: "mug-ceramique",
+    placeholder: "mug.glb",
     name: "Mug céramique",
     category: "objets",
     description: "Mug blanc 33 cl, impression sublimation tout autour.",
     basePrice: 4000,
     minQuantity: 6,
     zones: [
-      { slug: "wrap", name: "Tour du mug", meshName: "body", method: "DECAL", widthMm: 200, heightMm: 80, bleedMm: 2, safeMarginMm: 5, surcharge: 0, sortOrder: 1 },
+      { slug: "wrap", name: "Tour du mug", meshName: "print_zone_wrap", method: "UV", widthMm: 200, heightMm: 80, bleedMm: 2, safeMarginMm: 5, surcharge: 0, sortOrder: 1 },
     ],
     colors: [
       { name: "Blanc", hex: "#FFFFFF", isDefault: true, material: { roughness: 0.15, clearcoat: 0.6 } },
@@ -102,6 +109,7 @@ const PRODUCTS: DemoProduct[] = [
   },
   {
     slug: "carte-de-visite",
+    placeholder: "carte-de-visite.glb",
     name: "Carte de visite",
     category: "papeterie",
     description: "Format 85 × 55 mm, recto verso.",
@@ -214,6 +222,17 @@ async function seedCatalogue() {
   }
 }
 
+/** Optimise et publie les modèles de démonstration (nécessite MinIO démarré). */
+async function seedModels() {
+  for (const p of PRODUCTS) {
+    const product = await db.product.findUniqueOrThrow({ where: { slug: p.slug } });
+    const bytes = new Uint8Array(await readFile(path.resolve("assets/placeholders", p.placeholder)));
+    const source = await storeModelSource(product.id, bytes, p.placeholder);
+    const report = await processModelSource(product.id, source.id);
+    console.log("  %s : %d triangles, %d Ko", p.slug, report.after.triangles, Math.round(report.after.bytes / 1024));
+  }
+}
+
 async function seedSettings() {
   const settings: Record<string, Prisma.InputJsonValue> = {
     whatsappNumber: "22670000000",
@@ -266,6 +285,7 @@ async function seedDemoQuotes() {
 async function main() {
   await seedUsers();
   await seedCatalogue();
+  await seedModels();
   await seedSettings();
   await seedDemoQuotes();
   console.log("Seed terminé : 3 comptes de test, %d produits.", PRODUCTS.length);

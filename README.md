@@ -43,7 +43,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 | Service | Port(s) | Rôle |
 |---|---|---|
 | postgres | 5433 | Base de données (5433 pour éviter un conflit avec un Postgres local) |
-| minio | 9000 (S3), 9001 (console) | Stockage S3 local, buckets `chart-public` et `chart-private` créés par `minio-init` |
+| minio | 9000 (S3), 9002 (console) | Stockage S3 local, buckets `chart-public` et `chart-private` créés par `minio-init` |
 | mailpit | 1025 (SMTP), 8025 (web) | Boîte mail de test : http://localhost:8025 |
 
 ```bash
