@@ -82,6 +82,11 @@ pnpm dev
 - Site : http://localhost:3000
 - Back office : http://localhost:3000/admin (redirige vers `/connexion`)
 
+## Modèles de démonstration
+
+`pnpm assets:placeholders` génère dans `assets/placeholders/` un t-shirt, un mug et une carte de visite procéduraux
+(conformes aux conventions ci-dessous). Le seed les optimise et les publie dans MinIO.
+
 ## Tests
 
 ```bash
@@ -93,7 +98,8 @@ pnpm test:e2e
 ```
 
 Les tests E2E (Playwright) démarrent leur propre serveur sur le port 3100 et tournent en **desktop** et en **mobile (Pixel 7)**.
-Ils supposent la base démarrée et le seed appliqué. Premier lancement : `pnpm exec playwright install chromium`.
+Ils supposent la base et MinIO démarrés et le seed appliqué. Premier lancement : `pnpm exec playwright install chromium`,
+ou `E2E_CHANNEL=chrome pnpm test:e2e` pour utiliser le Chrome installé.
 
 ## Sécurité (résumé)
 
@@ -106,4 +112,39 @@ Ils supposent la base démarrée et le seed appliqué. Premier lancement : `pnpm
 
 ## Ajouter un nouveau produit 3D de A à Z
 
-_Rédigé à l'étape 3 (back office produits + éditeur de zones)._
+### 1. Préparer le modèle (Blender ou autre)
+
+- Échelle réelle : **1 unité = 1 mètre**, Y vers le haut, face avant vers +Z, produit posé au sol (y = 0) et centré.
+- Le matériau du support s'appelle **`base`** : c'est lui qui prend la couleur choisie par le client.
+- Chaque surface imprimable est un objet séparé nommé **`print_zone_<code>`** (`print_zone_front`, `print_zone_back`, `print_zone_recto`…),
+  légèrement au-dessus de la surface (1 à 2 mm), avec des **UV qui remplissent le carré 0-1** :
+  (0,0) = coin bas-gauche de la zone vue de l'extérieur, (1,1) = coin haut-droit.
+- Export : *Fichier › Exporter › glTF 2.0*, format **glTF Binary (.glb)**.
+
+Vérification locale avant envoi (même code que le serveur) :
+
+```bash
+pnpm assets:inspect chemin/vers/modele.glb
+```
+
+### 2. Créer le produit dans le back office
+
+1. `/admin/produits` › **Nouveau produit** : nom, catégorie, prix de base (FCFA), quantité minimale. Le produit est créé en brouillon.
+2. Onglet **Modèle 3D** : glissez le `.glb`. Il est conservé tel quel (stockage privé), optimisé (meshopt, textures WebP,
+   simplification si plus de 50 000 triangles) puis publié. Le rapport affiche le poids et les triangles avant/après,
+   les zones trouvées et les alertes. Une alerte rouge empêche la publication.
+3. Onglet **Zones d'impression** : au premier envoi, une zone est créée pour chaque `print_zone_*`, avec sa taille réelle
+   **mesurée sur le modèle**. Vérifiez le nom affiché au client et les dimensions, ajoutez fond perdu, marge de sécurité
+   et supplément éventuel, puis enregistrez.
+4. Onglet **Couleurs** : ajoutez les couleurs du support et choisissez la couleur par défaut.
+5. Onglet **Tester** : le configurateur client sur ce produit, même en brouillon. Ajoutez un logo test sur chaque zone et
+   vérifiez qu'il apparaît au bon endroit et dans le bon sens sur le modèle 3D.
+6. **Publier dans le catalogue** : le bouton est actif quand il ne reste aucun blocage (modèle, zone, couleur).
+
+### Comment le client personnalise (configurateur)
+
+Inspiré des éditeurs de type Pacdora : à gauche les outils (zones, ajout de logo ou de texte, éléments, réglages),
+au centre le **gabarit 2D** de la zone à l'échelle réelle (grille millimétrée, marge de sécurité, fond perdu, traits de coupe),
+à droite l'**aperçu 3D synchronisé**. Le même moteur de dessin produit le gabarit et la texture plaquée sur le modèle :
+ce qui est placé sur le gabarit est exactement ce qui apparaît sur le produit. Les logos peuvent aussi être déplacés
+directement sur le modèle 3D. Sur mobile, une bascule « Gabarit / Aperçu 3D » remplace les colonnes.

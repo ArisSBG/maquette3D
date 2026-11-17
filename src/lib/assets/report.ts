@@ -15,6 +15,8 @@ export const printZoneMeshSchema = z.object({
   uvInUnitRange: z.boolean(),
   /** Taille de la boîte englobante du mesh, en mm (1 unité = 1 m) */
   sizeMm: z.tuple([z.number(), z.number(), z.number()]),
+  /** Taille imprimée estimée (mm) : longueur réelle couverte par U et par V (fonctionne aussi sur surface courbe) */
+  printMm: z.tuple([z.number(), z.number()]).optional(),
 });
 export type PrintZoneMesh = z.infer<typeof printZoneMeshSchema>;
 

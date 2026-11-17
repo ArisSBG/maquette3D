@@ -40,6 +40,8 @@ export function ProductViewer({ modelUrl, fitKey, color, fallback, className }: 
 
   useEffect(() => {
     // Détection côté navigateur uniquement (aucun accès à window pendant le rendu serveur).
+    // Détection WebGL : possible seulement dans le navigateur, après l'hydratation (une seule fois).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupport(isWebGLAvailable() ? { status: "ok", quality: detectQuality() } : { status: "unsupported" });
   }, []);
 

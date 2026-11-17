@@ -248,6 +248,31 @@ function buildTshirt(): Document {
     });
   }
   addMesh(doc, "body", body, fabric);
+
+  // Zones d'impression : patchs qui épousent le torse, 1,5 mm au-dessus du tissu.
+  // Pour une hauteur y donnée, la section est une superellipse : z = D·(1 − |x/W|^e)^(1/e).
+  const print = doc.createMaterial("print").setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.92).setMetallicFactor(0).setAlphaMode("BLEND");
+  const surfaceZ = (x: number, y: number) => {
+    const t = Math.min(1, Math.max(0, y / HEIGHT));
+    const W = profile(halfW, t), D = profile(halfD, t), e = 2.6;
+    return D * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / W), e)), 1 / e);
+  };
+  const patch = (name: string, widthM: number, heightM: number, yBottom: number, side: 1 | -1) => {
+    const g = new Geo();
+    const COLS = 24, ROWS_P = 24;
+    g.grid(ROWS_P + 1, COLS + 1, (row, col) => {
+      const u = col / COLS, v = row / ROWS_P;
+      // Vu de face (devant) ou de dos (dos), u croît de la gauche vers la droite de l'observateur.
+      const x = side * (u - 0.5) * widthM;
+      const y = yBottom + v * heightM;
+      return { p: [x, y, side * (surfaceZ(x, y) + 0.0015)], uv: [u, v] };
+    });
+    // Le dos est vu depuis -Z : on inverse l'ordre des sommets pour orienter ses faces vers l'extérieur.
+    if (side === -1) for (let i = 0; i < g.indices.length; i += 3) [g.indices[i + 1], g.indices[i + 2]] = [g.indices[i + 2]!, g.indices[i + 1]!];
+    addMesh(doc, name, g, print);
+  };
+  patch("print_zone_front", 0.28, 0.35, 0.2, 1);
+  patch("print_zone_back", 0.3, 0.4, 0.14, -1);
   return doc;
 }
 

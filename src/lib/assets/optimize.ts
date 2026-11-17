@@ -93,6 +93,7 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
         if ((min[0] ?? 0) < -eps || (min[1] ?? 0) < -eps || (max[0] ?? 0) > 1 + eps || (max[1] ?? 0) > 1 + eps) inRange = false;
       }
       const b = getBounds(node);
+      const printMm = hasUv ? estimatePrintSize(mesh, node.getWorldMatrix()) : undefined;
       printZones.push({
         meshName: name,
         slug: name.slice(PRINT_ZONE_PREFIX.length),
@@ -100,6 +101,7 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
         hasUv,
         uvInUnitRange: hasUv && inRange,
         sizeMm: [round((b.max[0] - b.min[0]) * 1000, 2), round((b.max[1] - b.min[1]) * 1000, 2), round((b.max[2] - b.min[2]) * 1000, 2)],
+        ...(printMm ? { printMm } : {}),
       });
     }
   }
@@ -123,6 +125,46 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
     },
     printZones,
   };
+}
+
+/**
+ * Estime la taille imprimée d'une zone UV : pour chaque triangle, on calcule combien de mètres
+ * correspondent à une unité de U et de V (jacobienne position/UV), moyenné par l'aire UV.
+ * Résultat juste sur un plan comme sur un cylindre (mug) ou un torse, tant que les UV ne sont pas déformées.
+ */
+function estimatePrintSize(mesh: Mesh, world: ArrayLike<number>): [number, number] | undefined {
+  let sumU = 0, sumV = 0, sumW = 0;
+  const p = [0, 0, 0], q = [0, 0, 0], r = [0, 0, 0], a = [0, 0], b = [0, 0], c = [0, 0];
+  const tx = (v: number[]) => {
+    const [x = 0, y = 0, z = 0] = v;
+    return [world[0]! * x + world[4]! * y + world[8]! * z + world[12]!, world[1]! * x + world[5]! * y + world[9]! * z + world[13]!, world[2]! * x + world[6]! * y + world[10]! * z + world[14]!];
+  };
+  for (const prim of mesh.listPrimitives()) {
+    const pos = prim.getAttribute("POSITION");
+    const uv = prim.getAttribute("TEXCOORD_0");
+    if (!pos || !uv) continue;
+    const idx = prim.getIndices();
+    const count = idx ? idx.getCount() : pos.getCount();
+    for (let i = 0; i + 2 < count; i += 3) {
+      const [i0, i1, i2] = idx ? [idx.getScalar(i), idx.getScalar(i + 1), idx.getScalar(i + 2)] : [i, i + 1, i + 2];
+      const P0 = tx(pos.getElement(i0, p)), P1 = tx(pos.getElement(i1, q)), P2 = tx(pos.getElement(i2, r));
+      uv.getElement(i0, a); uv.getElement(i1, b); uv.getElement(i2, c);
+      const du1 = b[0]! - a[0]!, dv1 = b[1]! - a[1]!, du2 = c[0]! - a[0]!, dv2 = c[1]! - a[1]!;
+      const det = du1 * dv2 - du2 * dv1;
+      const area = Math.abs(det) / 2;
+      if (area < 1e-10) continue;
+      const e1 = [P1[0]! - P0[0]!, P1[1]! - P0[1]!, P1[2]! - P0[2]!];
+      const e2 = [P2[0]! - P0[0]!, P2[1]! - P0[1]!, P2[2]! - P0[2]!];
+      // dP/du = (e1·dv2 − e2·dv1) / det ; dP/dv = (e2·du1 − e1·du2) / det
+      const dPdu = e1.map((v, k) => (v * dv2 - e2[k]! * dv1) / det);
+      const dPdv = e2.map((v, k) => (v * du1 - e1[k]! * du2) / det);
+      sumU += Math.hypot(...dPdu) * area;
+      sumV += Math.hypot(...dPdv) * area;
+      sumW += area;
+    }
+  }
+  if (sumW === 0) return undefined;
+  return [round((sumU / sumW) * 1000, 1), round((sumV / sumW) * 1000, 1)];
 }
 
 /** Alertes de conformité aux conventions et aux budgets. */

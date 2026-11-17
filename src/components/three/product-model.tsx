@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useGLTF } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { BASE_MATERIAL_PREFIX, PRINT_ZONE_PREFIX } from "@/lib/assets/budgets";
 
@@ -20,7 +20,10 @@ export interface ProductModelProps {
   material?: MaterialSettings | null;
   /** Les zones d'impression restent masquées tant qu'aucun visuel n'y est appliqué. */
   showPrintZones?: boolean;
-  onReady?: (info: { size: THREE.Vector3; printZones: string[] }) => void;
+  onReady?: (info: { size: THREE.Vector3; printZones: string[]; scene: THREE.Object3D }) => void;
+  /** Manipulation directe (configurateur) */
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
+  onPointerMove?: (e: ThreeEvent<PointerEvent>) => void;
 }
 
 type PbrMaterial = THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
@@ -58,7 +61,7 @@ const pendingDisposals = new Map<string, ReturnType<typeof setTimeout>>();
 /**
  * Modèle produit : charge le GLB optimisé (meshopt) et teinte le matériau « base ».
  */
-export function ProductModel({ url, color, material, showPrintZones = false, onReady }: ProductModelProps) {
+export function ProductModel({ url, color, material, showPrintZones = false, onReady, onPointerDown, onPointerMove }: ProductModelProps) {
   // useDraco = false : aucun décodeur chargé depuis un CDN externe ; meshopt est embarqué.
   const { scene } = useGLTF(url, false, true);
   const invalidate = useThree((s) => s.invalidate);
@@ -109,8 +112,8 @@ export function ProductModel({ url, color, material, showPrintZones = false, onR
   }, [info, showPrintZones, invalidate]);
 
   useEffect(() => {
-    onReady?.({ size: info.size, printZones: info.printZones.map((m) => m.name) });
-  }, [info, onReady]);
+    onReady?.({ size: info.size, printZones: info.printZones.map((m) => m.name), scene });
+  }, [info, onReady, scene]);
 
   useEffect(() => {
     const pending = pendingDisposals.get(url);
@@ -131,5 +134,5 @@ export function ProductModel({ url, color, material, showPrintZones = false, onR
     };
   }, [scene, url]);
 
-  return <primitive object={scene} />;
+  return <primitive object={scene} onPointerDown={onPointerDown} onPointerMove={onPointerMove} />;
 }

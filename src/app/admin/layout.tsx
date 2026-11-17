@@ -15,7 +15,7 @@ const NAV: (AdminNavItem & { action: Action })[] = [
   { key: "dashboard", href: "/admin", label: "Tableau de bord", action: "dashboard.view" },
   { key: "quotes", href: "/admin/devis", label: "Devis", action: "quote.view", soon: true },
   { key: "mockups", href: "/admin/maquettes", label: "Maquettes clients", action: "mockup.view", soon: true },
-  { key: "products", href: "/admin/produits", label: "Produits 3D", action: "product.write", soon: true },
+  { key: "products", href: "/admin/produits", label: "Produits 3D", action: "product.write" },
   { key: "categories", href: "/admin/categories", label: "Catégories", action: "category.write", soon: true },
   { key: "watermark", href: "/admin/filigrane", label: "Filigrane", action: "watermark.write", soon: true },
   { key: "settings", href: "/admin/reglages", label: "Réglages", action: "settings.write", soon: true },

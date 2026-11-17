@@ -57,8 +57,8 @@ const PRODUCTS: DemoProduct[] = [
     basePrice: 3500,
     minQuantity: 10,
     zones: [
-      { slug: "front", name: "Devant", meshName: "body", method: "DECAL", widthMm: 280, heightMm: 350, projector: { position: [0, 0.4, 0.13], rotation: [0, 0, 0], depth: 0.12 }, bleedMm: 0, safeMarginMm: 10, surcharge: 0, sortOrder: 1 },
-      { slug: "back", name: "Dos", meshName: "body", method: "DECAL", widthMm: 300, heightMm: 400, projector: { position: [0, 0.4, -0.13], rotation: [0, Math.PI, 0], depth: 0.12 }, bleedMm: 0, safeMarginMm: 10, surcharge: 1500, sortOrder: 2 },
+      { slug: "front", name: "Devant", meshName: "print_zone_front", method: "UV", widthMm: 280, heightMm: 350, bleedMm: 0, safeMarginMm: 10, surcharge: 0, sortOrder: 1 },
+      { slug: "back", name: "Dos", meshName: "print_zone_back", method: "UV", widthMm: 300, heightMm: 400, bleedMm: 0, safeMarginMm: 10, surcharge: 1500, sortOrder: 2 },
     ],
     colors: [
       { name: "Blanc", hex: "#FFFFFF", isDefault: true, material: { roughness: 0.92, sheen: 0.4 } },

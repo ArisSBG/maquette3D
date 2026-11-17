@@ -1,6 +1,9 @@
 import "server-only";
 import { cache } from "react";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import type { ConfiguratorProduct } from "@/features/configurator/types";
+import { pricingExtrasSchema, pricingTiersSchema } from "@/lib/pricing/compute";
 import { db } from "@/server/db";
 import { publicUrl } from "@/server/storage";
 
@@ -14,10 +17,10 @@ const materialSchema = z
   .nullable()
   .catch(null);
 
-/** Produit publié avec tout ce qu'il faut pour la page produit (une seule requête, mémoïsée par rendu). */
-export const getPublishedProduct = cache(async (slug: string) => {
+/** Produit avec tout ce qu'il faut pour le configurateur (une seule requête). */
+async function loadProduct(where: Prisma.ProductWhereInput) {
   const product = await db.product.findFirst({
-    where: { slug, status: "PUBLISHED", category: { active: true } },
+    where,
     select: {
       id: true,
       name: true,
@@ -28,10 +31,11 @@ export const getPublishedProduct = cache(async (slug: string) => {
       category: { select: { name: true, slug: true } },
       modelAsset: { select: { key: true, bytes: true, triangles: true } },
       thumbnailAsset: { select: { key: true } },
+      pricingRule: { select: { tiers: true, extras: true } },
       colors: { orderBy: [{ sortOrder: "asc" }], select: { id: true, name: true, hex: true, material: true, isDefault: true } },
       zones: {
         orderBy: [{ sortOrder: "asc" }],
-        select: { id: true, slug: true, name: true, method: true, widthMm: true, heightMm: true, surcharge: true },
+        select: { id: true, slug: true, name: true, meshName: true, method: true, widthMm: true, heightMm: true, bleedMm: true, safeMarginMm: true, targetDpi: true, surcharge: true },
       },
       options: {
         orderBy: [{ sortOrder: "asc" }],
@@ -39,7 +43,7 @@ export const getPublishedProduct = cache(async (slug: string) => {
           id: true,
           code: true,
           label: true,
-          values: { orderBy: [{ sortOrder: "asc" }], select: { id: true, label: true, priceModifier: true, isDefault: true } },
+          values: { orderBy: [{ sortOrder: "asc" }], select: { id: true, label: true, priceModifier: true, priceMultiplier: true, isDefault: true } },
         },
       },
     },
@@ -51,7 +55,43 @@ export const getPublishedProduct = cache(async (slug: string) => {
     modelUrl: product.modelAsset ? publicUrl(product.modelAsset.key) : null,
     thumbnailUrl: product.thumbnailAsset ? publicUrl(product.thumbnailAsset.key) : null,
     colors: product.colors.map((c) => ({ ...c, material: materialSchema.parse(c.material ?? null) })),
+    tiers: pricingTiersSchema.catch([]).parse(product.pricingRule?.tiers ?? []),
+    setupFee: pricingExtrasSchema.catch({ setupFee: 0 }).parse(product.pricingRule?.extras ?? {}).setupFee,
   };
-});
+}
 
-export type PublishedProduct = NonNullable<Awaited<ReturnType<typeof getPublishedProduct>>>;
+/** Produit publié (page publique), mémoïsé pendant le rendu (metadata + page). */
+export const getPublishedProduct = cache((slug: string) => loadProduct({ slug, status: "PUBLISHED", category: { active: true } }));
+
+/** N'importe quel produit, quel que soit son statut (back office : aperçu des brouillons). */
+export const getProductForAdmin = cache((id: string) => loadProduct({ id }));
+
+export type PublishedProduct = NonNullable<Awaited<ReturnType<typeof loadProduct>>>;
+
+export function toConfiguratorProduct(product: PublishedProduct): ConfiguratorProduct {
+  return {
+    id: product.id,
+    slug: product.slug,
+    name: product.name,
+    basePrice: product.basePrice,
+    minQuantity: product.minQuantity,
+    modelUrl: product.modelUrl,
+    thumbnailUrl: product.thumbnailUrl,
+    zones: product.zones.map((z) => ({
+      slug: z.slug,
+      name: z.name,
+      meshName: z.meshName,
+      method: z.method,
+      widthMm: z.widthMm,
+      heightMm: z.heightMm,
+      bleedMm: z.bleedMm,
+      safeMarginMm: z.safeMarginMm,
+      targetDpi: z.targetDpi,
+      surcharge: z.surcharge,
+    })),
+    colors: product.colors,
+    options: product.options,
+    tiers: product.tiers,
+    setupFee: product.setupFee,
+  };
+}

@@ -90,8 +90,8 @@ Toute scène passe par `src/components/three/studio-canvas.tsx` — ne pas insta
 - `gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false }}` —
   `preserveDrawingBuffer` coûte cher sur mobile ; les captures passent par un render target (§7).
 - Tone mapping `ACESFilmicToneMapping`, sortie sRGB (défauts R3F : ne pas les changer).
-- Lumière : `<Environment files="/hdri/studio.hdr">` (fichier local ≤ 300 Ko, pas de preset drei — les presets
-  téléchargent depuis un CDN externe, bloqué par la CSP et lent en 3G) + une directionnelle douce pour le modelé.
+- Lumière : `<Environment frames={1}>` avec des `<Lightformer>` (boîtes à lumière procédurales) — aucun fichier HDR à télécharger
+  (0 octet en 3G, rien à autoriser dans la CSP), rendu une seule fois. Pas de preset drei (téléchargés depuis un CDN externe).
 - Sol : `<ContactShadows frames={1}>` — calculée une fois. La recalculer à chaque image annule le gain de `frameloop="demand"`.
 - Cadrage : `<Bounds fit clip observe margin={1.2}>` autour du modèle ; `OrbitControls makeDefault enablePan={false}`
   avec `minPolarAngle`/`maxPolarAngle` bornés (pas de vue par-dessous) et zoom borné.
@@ -100,6 +100,9 @@ Toute scène passe par `src/components/three/studio-canvas.tsx` — ne pas insta
 
 ## 5. Placer un visuel : UNE texture par zone
 
+Méthode par défaut : **UV**. Le gabarit 2D du configurateur (`zone-editor-2d.tsx`) et la texture 3D (`zone-textures.tsx`) passent par le même compositeur.
+La taille réelle d'une zone est mesurée sur le modèle (jacobienne position/UV, `estimatePrintSize`) : fiable aussi sur un cylindre.
+
 Les calques (logos, textes) ne sont **pas** des objets 3D. Pour chaque zone, `lib/compositor` dessine tous ses calques
 dans un canvas 2D aux proportions de la zone (repère en mm, origine en haut à gauche), et ce canvas devient une
 `CanvasTexture` unique. Le même compositeur tourne dans le worker à 300 DPI : l'aperçu et le fichier d'impression
@@ -107,8 +110,8 @@ sortent du même code, donc ne peuvent pas diverger. Un decal par calque multipl
 
 | Surface | Méthode | Mise en œuvre |
 |---|---|---|
-| Courbe : textile, mug, casquette, gourde | `DECAL` | drei `<Decal>` enfant du mesh visé ; position/rotation/échelle tirées de `PrintZone.projector` ; `scale = [widthMm/1000, heightMm/1000, profondeur]` |
-| Plane : carte de visite, flyer, kakémono, face de boîte | `UV` | matériau du mesh `print_zone_<slug>` : `map = texture de zone`, transparent, posé sur la couleur du support |
+| Courbe sans UV exploitables (casquette, objet complexe) | `DECAL` | drei `<Decal>` enfant du mesh visé ; position/rotation/échelle tirées de `PrintZone.projector` ; `scale = [widthMm/1000, heightMm/1000, profondeur]` |
+| Toute surface avec un `print_zone_*` aux UV propres : carte, flyer, kakémono, boîte, mais aussi devant/dos de t-shirt et tour de mug (le patch épouse la forme) | `UV` | matériau du mesh `print_zone_<slug>` : `map = texture de zone`, transparent, posé sur la couleur du support |
 
 Réglages obligatoires de la texture de zone :
 - `texture.colorSpace = THREE.SRGBColorSpace` — sinon les couleurs du logo sortent délavées (voir pièges).

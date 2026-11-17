@@ -1,0 +1,221 @@
+"use client";
+
+/**
+ * État du configurateur (zustand) avec annuler / rétablir (zundo).
+ * La configuration est la seule source de vérité : le gabarit 2D et l'aperçu 3D la lisent tous les deux.
+ * Les images décodées ne sont pas dans l'historique (trop lourdes) : elles vivent dans `imageRegistry`.
+ */
+import { create } from "zustand";
+import { temporal } from "zundo";
+import type { ImageLayer, Layer, MockupConfig, PrintZoneSpec, TextLayer, ZoneDesign } from "@/lib/schemas/mockup-config";
+
+export interface ConfiguratorInit {
+  zones: PrintZoneSpec[];
+  colorId: string | null;
+  options: Record<string, string>;
+  quantity: number;
+  /** Couleur d'encre par défaut (contrastée avec le support) */
+  defaultInk: string;
+  /** Couleur du support (affichée sous le gabarit 2D) */
+  supportHex: string;
+}
+
+interface ConfiguratorState {
+  zones: PrintZoneSpec[];
+  config: MockupConfig;
+  activeZone: string;
+  selectedId: string | null;
+  snap: boolean;
+  defaultInk: string;
+  supportHex: string;
+  /** Incrémenté quand une image finit de se décoder : force le redessin des textures */
+  imagesVersion: number;
+
+  setActiveZone: (slug: string) => void;
+  select: (id: string | null) => void;
+  setColor: (colorId: string, hex: string, ink: string) => void;
+  setOption: (code: string, valueId: string) => void;
+  setQuantity: (q: number) => void;
+  toggleSnap: () => void;
+
+  addImageLayer: (layer: Omit<ImageLayer, "xMm" | "yMm" | "wMm" | "hMm" | "rotationDeg" | "opacity" | "flipX" | "kind">) => void;
+  addTextLayer: (text?: string) => void;
+  updateLayer: (id: string, patch: Partial<ImageLayer> | Partial<TextLayer>) => void;
+  removeLayer: (id: string) => void;
+  duplicateLayer: (id: string) => void;
+  moveLayer: (id: string, direction: "up" | "down") => void;
+  centerLayer: (id: string, axis: "x" | "y" | "both") => void;
+  bumpImages: () => void;
+}
+
+/** Images décodées par id de calque (hors historique). */
+export const imageRegistry = new Map<string, { image: ImageBitmap | HTMLImageElement; url: string }>();
+
+let counter = 0;
+const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+function zoneOf(state: ConfiguratorState, slug = state.activeZone): PrintZoneSpec | undefined {
+  return state.zones.find((z) => z.slug === slug);
+}
+
+function withZone(config: MockupConfig, slug: string, fn: (design: ZoneDesign) => ZoneDesign): MockupConfig {
+  const current = config.zones[slug] ?? { layers: [] };
+  return { ...config, zones: { ...config.zones, [slug]: fn(current) } };
+}
+
+/** Retrouve la zone qui contient un calque. */
+function findLayer(config: MockupConfig, id: string): { slug: string; layer: Layer; index: number } | null {
+  for (const [slug, design] of Object.entries(config.zones)) {
+    const index = design.layers.findIndex((l) => l.id === id);
+    if (index >= 0) return { slug, layer: design.layers[index]!, index };
+  }
+  return null;
+}
+
+export function createConfiguratorStore(init: ConfiguratorInit) {
+  return create<ConfiguratorState>()(
+    temporal(
+      (set, get) => ({
+        zones: init.zones,
+        config: { v: 2, colorId: init.colorId, options: init.options, quantity: init.quantity, zones: {} },
+        activeZone: init.zones[0]?.slug ?? "",
+        selectedId: null,
+        snap: true,
+        defaultInk: init.defaultInk,
+        supportHex: init.supportHex,
+        imagesVersion: 0,
+
+        setActiveZone: (slug) => set({ activeZone: slug, selectedId: null }),
+        select: (id) => set({ selectedId: id }),
+        setColor: (colorId, hex, ink) => set((s) => ({ config: { ...s.config, colorId }, defaultInk: ink, supportHex: hex })),
+        setOption: (code, valueId) => set((s) => ({ config: { ...s.config, options: { ...s.config.options, [code]: valueId } } })),
+        setQuantity: (quantity) => set((s) => ({ config: { ...s.config, quantity: Math.max(1, Math.round(quantity) || 1) } })),
+        toggleSnap: () => set((s) => ({ snap: !s.snap })),
+        bumpImages: () => set((s) => ({ imagesVersion: s.imagesVersion + 1 })),
+
+        addImageLayer: (input) => {
+          const zone = zoneOf(get());
+          if (!zone) return;
+          // Taille initiale : 60 % de la plus petite dimension utile de la zone, proportions de l'image conservées.
+          const usableW = zone.widthMm - 2 * zone.safeMarginMm;
+          const usableH = zone.heightMm - 2 * zone.safeMarginMm;
+          const ratio = input.pxW / input.pxH;
+          let wMm = usableW * 0.6;
+          let hMm = wMm / ratio;
+          if (hMm > usableH * 0.6) {
+            hMm = usableH * 0.6;
+            wMm = hMm * ratio;
+          }
+          const layer: ImageLayer = {
+            ...input,
+            kind: "image",
+            xMm: zone.widthMm / 2,
+            yMm: zone.heightMm / 2,
+            wMm: round(wMm),
+            hMm: round(hMm),
+            rotationDeg: 0,
+            opacity: 1,
+            flipX: false,
+          };
+          set((s) => ({ config: withZone(s.config, zone.slug, (d) => ({ ...d, layers: [...d.layers, layer] })), selectedId: layer.id }));
+        },
+
+        addTextLayer: (text = "Votre texte") => {
+          const zone = zoneOf(get());
+          if (!zone) return;
+          const layer: TextLayer = {
+            id: newId("t"),
+            kind: "text",
+            text,
+            font: "Montserrat",
+            sizeMm: round(Math.max(4, Math.min(zone.heightMm * 0.12, 40))),
+            color: get().defaultInk,
+            bold: true,
+            italic: false,
+            align: "center",
+            xMm: zone.widthMm / 2,
+            yMm: zone.heightMm / 2,
+            rotationDeg: 0,
+            opacity: 1,
+          };
+          set((s) => ({ config: withZone(s.config, zone.slug, (d) => ({ ...d, layers: [...d.layers, layer] })), selectedId: layer.id }));
+        },
+
+        updateLayer: (id, patch) =>
+          set((s) => {
+            const found = findLayer(s.config, id);
+            if (!found) return {};
+            return {
+              config: withZone(s.config, found.slug, (d) => ({
+                ...d,
+                layers: d.layers.map((l) => (l.id === id ? ({ ...l, ...patch } as Layer) : l)),
+              })),
+            };
+          }),
+
+        removeLayer: (id) =>
+          set((s) => {
+            const found = findLayer(s.config, id);
+            if (!found) return {};
+            return {
+              config: withZone(s.config, found.slug, (d) => ({ ...d, layers: d.layers.filter((l) => l.id !== id) })),
+              selectedId: s.selectedId === id ? null : s.selectedId,
+            };
+          }),
+
+        duplicateLayer: (id) =>
+          set((s) => {
+            const found = findLayer(s.config, id);
+            if (!found) return {};
+            const copy = { ...found.layer, id: newId(found.layer.kind === "image" ? "i" : "t"), xMm: found.layer.xMm + 5, yMm: found.layer.yMm + 5 };
+            const source = imageRegistry.get(id);
+            if (source) imageRegistry.set(copy.id, source);
+            return {
+              config: withZone(s.config, found.slug, (d) => ({ ...d, layers: [...d.layers, copy] })),
+              selectedId: copy.id,
+            };
+          }),
+
+        moveLayer: (id, direction) =>
+          set((s) => {
+            const found = findLayer(s.config, id);
+            if (!found) return {};
+            return {
+              config: withZone(s.config, found.slug, (d) => {
+                const layers = [...d.layers];
+                const target = direction === "up" ? found.index + 1 : found.index - 1;
+                if (target < 0 || target >= layers.length) return d;
+                [layers[found.index], layers[target]] = [layers[target]!, layers[found.index]!];
+                return { ...d, layers };
+              }),
+            };
+          }),
+
+        centerLayer: (id, axis) => {
+          const s = get();
+          const found = findLayer(s.config, id);
+          const zone = found ? zoneOf(s, found.slug) : undefined;
+          if (!found || !zone) return;
+          get().updateLayer(id, {
+            ...(axis !== "y" ? { xMm: zone.widthMm / 2 } : {}),
+            ...(axis !== "x" ? { yMm: zone.heightMm / 2 } : {}),
+          });
+        },
+      }),
+      {
+        // Seule la configuration entre dans l'historique (pas la sélection ni la zone affichée).
+        partialize: (s) => ({ config: s.config }),
+        equality: (a, b) => a.config === b.config,
+        limit: 80,
+      },
+    ),
+  );
+}
+
+export type ConfiguratorStore = ReturnType<typeof createConfiguratorStore>;
+
+export const newLayerId = newId;
+
+function round(n: number) {
+  return Math.round(n * 10) / 10;
+}
