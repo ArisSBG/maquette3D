@@ -26,6 +26,7 @@ async function loadProduct(where: Prisma.ProductWhereInput) {
       name: true,
       slug: true,
       description: true,
+      status: true,
       basePrice: true,
       minQuantity: true,
       category: { select: { name: true, slug: true } },

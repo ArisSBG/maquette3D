@@ -18,6 +18,17 @@ export interface ConfiguratorInit {
   defaultInk: string;
   /** Couleur du support (affichée sous le gabarit 2D) */
   supportHex: string;
+  /** Maquette déjà enregistrée (lien partagé) */
+  mockup?: SavedMockup | null;
+  /** Calques et options d'une maquette enregistrée */
+  config?: MockupConfig | null;
+}
+
+export interface SavedMockup {
+  token: string;
+  reference: string;
+  /** Ce navigateur a créé la maquette : il peut l'enregistrer à nouveau et l'exporter */
+  canEdit: boolean;
 }
 
 interface ConfiguratorState {
@@ -28,6 +39,9 @@ interface ConfiguratorState {
   snap: boolean;
   defaultInk: string;
   supportHex: string;
+  mockup: SavedMockup | null;
+  /** Configuration au dernier enregistrement (pour savoir s'il reste des modifications) */
+  savedConfig: MockupConfig | null;
   /** Incrémenté quand une image finit de se décoder : force le redessin des textures */
   imagesVersion: number;
 
@@ -46,10 +60,18 @@ interface ConfiguratorState {
   moveLayer: (id: string, direction: "up" | "down") => void;
   centerLayer: (id: string, axis: "x" | "y" | "both") => void;
   bumpImages: () => void;
+  markSaved: (mockup: SavedMockup, config: MockupConfig) => void;
 }
 
 /** Images décodées par id de calque (hors historique). */
-export const imageRegistry = new Map<string, { image: ImageBitmap | HTMLImageElement; url: string }>();
+export interface RegisteredImage {
+  image: ImageBitmap | HTMLImageElement;
+  /** URL affichable (blob: local ou URL signée du serveur) */
+  url: string;
+  /** Fichier à envoyer au serveur tant qu'il n'a pas d'uploadId */
+  upload?: Blob;
+}
+export const imageRegistry = new Map<string, RegisteredImage>();
 
 let counter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -77,12 +99,14 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
     temporal(
       (set, get) => ({
         zones: init.zones,
-        config: { v: 2, colorId: init.colorId, options: init.options, quantity: init.quantity, zones: {} },
+        config: init.config ?? { v: 2, colorId: init.colorId, options: init.options, quantity: init.quantity, zones: {} },
         activeZone: init.zones[0]?.slug ?? "",
         selectedId: null,
         snap: true,
         defaultInk: init.defaultInk,
         supportHex: init.supportHex,
+        mockup: init.mockup ?? null,
+        savedConfig: init.mockup && init.config ? init.config : null,
         imagesVersion: 0,
 
         setActiveZone: (slug) => set({ activeZone: slug, selectedId: null }),
@@ -92,6 +116,7 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         setQuantity: (quantity) => set((s) => ({ config: { ...s.config, quantity: Math.max(1, Math.round(quantity) || 1) } })),
         toggleSnap: () => set((s) => ({ snap: !s.snap })),
         bumpImages: () => set((s) => ({ imagesVersion: s.imagesVersion + 1 })),
+        markSaved: (mockup, config) => set({ mockup, savedConfig: config }),
 
         addImageLayer: (input) => {
           const zone = zoneOf(get());

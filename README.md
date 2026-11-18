@@ -101,6 +101,19 @@ Les tests E2E (Playwright) démarrent leur propre serveur sur le port 3100 et to
 Ils supposent la base et MinIO démarrés et le seed appliqué. Premier lancement : `pnpm exec playwright install chromium`,
 ou `E2E_CHANNEL=chrome pnpm test:e2e` pour utiliser le Chrome installé.
 
+## Maquettes clients : enregistrement, partage, export
+
+- **Enregistrer** : les logos partent dans le bucket privé (`POST /api/uploads` : type vérifié par signature, image décodée et réencodée en PNG,
+  limite de débit), puis la maquette est créée avec une référence `MQ-XXXXXXXX` et un lien `/m/<jeton>`. Le prix enregistré est recalculé par le serveur.
+- **Droits sans compte** : un cookie httpOnly identifie le navigateur ; seule son empreinte est stockée. Le créateur peut modifier et exporter ;
+  un autre visiteur du lien voit la maquette et peut en enregistrer une copie.
+- **Export des 4 vues** : rendues dans le navigateur à résolution fixe, envoyées au serveur qui garde les vues propres en privé (équipe CHART)
+  et renvoie les versions **filigranées par le serveur**. ZIP sur ordinateur, partage natif ou ZIP sur iPhone, images séparées sur Android.
+  La vue avant filigranée sert d'image Open Graph au lien partagé.
+- **SVG** : rasterisés en PNG 4000 px dans le navigateur ; le serveur n'accepte ni ne sert jamais de SVG.
+- **Cloudflare R2 en production** : autoriser en CORS l'origine du site (méthodes GET et PUT) sur les deux buckets,
+  sinon le navigateur ne peut pas relire les logos et les vues.
+
 ## Sécurité (résumé)
 
 - Chaque page, Server Action et route admin revérifie l'utilisateur **en base** et ses droits (`src/lib/permissions.ts`,

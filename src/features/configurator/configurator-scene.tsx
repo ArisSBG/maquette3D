@@ -9,6 +9,7 @@ import type * as THREE from "three";
 import { ProductModel, type MaterialSettings } from "@/components/three/product-model";
 import StudioCanvas from "@/components/three/studio-canvas";
 import type { QualityProfile } from "@/components/three/webgl";
+import { CaptureBridge } from "./capture";
 import { useDirectManipulation, ZoneTextures } from "./zone-textures";
 
 export interface ConfiguratorSceneProps {
@@ -47,6 +48,7 @@ export default function ConfiguratorScene({ quality, modelUrl, fitKey, color, ma
     <StudioCanvas quality={quality} fitKey={fitKey} modelSize={size} onContextLost={onContextLost} className="touch-none">
       <ManipulableModel modelUrl={modelUrl} color={color} material={material} onLoaded={handleLoaded} />
       {scene ? <ZoneTextures scene={scene} maxTextureSize={quality.zoneTextureSize} /> : null}
+      {scene ? <CaptureBridge target={scene} /> : null}
     </StudioCanvas>
   );
 }

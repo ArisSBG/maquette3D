@@ -17,6 +17,10 @@ import { ConfiguratorProvider, useConfigurator, useConfiguratorStore, useHistory
 import { FONT_CSS_FAMILIES } from "./fonts";
 import { ColorPicker, OptionsPicker, QuantityAndPrice } from "./product-panel";
 import { AddPanel, LayerProperties, LayersList } from "./tools-panel";
+import type { MockupConfig } from "@/lib/schemas/mockup-config";
+import { loadSavedImages } from "./persist";
+import { SaveSharePanel } from "./save-share-panel";
+import type { SavedMockup } from "./store";
 import type { ConfiguratorProduct } from "./types";
 import { ZoneEditor2D } from "./zone-editor-2d";
 
@@ -24,8 +28,16 @@ const ConfiguratorScene = dynamic(() => import("./configurator-scene"), { ssr: f
 
 registerFontFamilies(FONT_CSS_FAMILIES);
 
-export function Configurator({ product }: { product: ConfiguratorProduct }) {
-  const defaultColor = product.colors.find((c) => c.isDefault) ?? product.colors[0];
+export interface SavedMockupData {
+  mockup: SavedMockup;
+  config: MockupConfig;
+  /** uploadId → URL signée du logo */
+  uploads: Record<string, string>;
+}
+
+export function Configurator({ product, saved }: { product: ConfiguratorProduct; saved?: SavedMockupData | null }) {
+  const savedColor = saved ? product.colors.find((c) => c.id === saved.config.colorId) : undefined;
+  const defaultColor = savedColor ?? product.colors.find((c) => c.isDefault) ?? product.colors[0];
   const init = useMemo(
     () => ({
       zones: product.zones,
@@ -39,15 +51,27 @@ export function Configurator({ product }: { product: ConfiguratorProduct }) {
       quantity: product.minQuantity,
       defaultInk: contrastInk(defaultColor?.hex ?? "#FFFFFF"),
       supportHex: defaultColor?.hex ?? "#FFFFFF",
+      config: saved?.config ?? null,
+      mockup: saved?.mockup ?? null,
     }),
-    [product, defaultColor],
+    [product, defaultColor, saved],
   );
 
   return (
     <ConfiguratorProvider init={init}>
+      {saved ? <SavedImagesLoader saved={saved} /> : null}
       <Workspace product={product} />
     </ConfiguratorProvider>
   );
+}
+
+/** Charge une fois les logos d'une maquette enregistrée. */
+function SavedImagesLoader({ saved }: { saved: SavedMockupData }) {
+  const store = useConfiguratorStore();
+  useEffect(() => {
+    void loadSavedImages(store, saved.config, saved.uploads);
+  }, [store, saved]);
+  return null;
 }
 
 type View = "2d" | "3d";
@@ -91,6 +115,7 @@ function Workspace({ product }: { product: ConfiguratorProduct }) {
           <ColorPicker product={product} />
           <OptionsPicker product={product} />
           <QuantityAndPrice product={product} />
+          <SaveSharePanel product={product} />
         </div>
       </div>
 
@@ -115,6 +140,7 @@ function Workspace({ product }: { product: ConfiguratorProduct }) {
         <ColorPicker product={product} />
         <OptionsPicker product={product} />
         <QuantityAndPrice product={product} />
+        <SaveSharePanel product={product} />
       </div>
     </div>
   );

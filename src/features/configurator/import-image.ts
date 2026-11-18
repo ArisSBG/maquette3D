@@ -19,6 +19,8 @@ export interface ImportedImage {
   pxW: number;
   pxH: number;
   kind: ImportedKind;
+  /** Fichier envoyé au serveur : l'original pour PNG/JPG/WebP, un PNG rasterisé pour un SVG */
+  uploadBlob: Blob;
 }
 
 export class ImportError extends Error {}
@@ -44,18 +46,18 @@ export async function importImage(file: File): Promise<ImportedImage> {
 
   const url = URL.createObjectURL(file);
   try {
-    if (kind === "svg") return { ...(await loadSvg(url)), url, kind };
+    if (kind === "svg") return { ...(await rasterizeSvg(url)), url, kind };
 
     const bitmap = await createImageBitmap(file);
     const pxW = bitmap.width;
     const pxH = bitmap.height;
     const longest = Math.max(pxW, pxH);
-    if (longest <= MAX_DISPLAY_SIDE) return { image: bitmap, url, pxW, pxH, kind };
+    if (longest <= MAX_DISPLAY_SIDE) return { image: bitmap, url, pxW, pxH, kind, uploadBlob: file };
     // Réduit pour la mémoire GPU (un logo de 6000 px pèserait 144 Mo non compressé).
     const k = MAX_DISPLAY_SIDE / longest;
     const small = await createImageBitmap(bitmap, { resizeWidth: Math.round(pxW * k), resizeHeight: Math.round(pxH * k), resizeQuality: "high" });
     bitmap.close();
-    return { image: small, url, pxW, pxH, kind };
+    return { image: small, url, pxW, pxH, kind, uploadBlob: file };
   } catch (error) {
     URL.revokeObjectURL(url);
     if (error instanceof ImportError) throw error;
@@ -63,22 +65,33 @@ export async function importImage(file: File): Promise<ImportedImage> {
   }
 }
 
+/** Côté long d'un SVG rasterisé : 4000 px ≈ 340 mm à 300 DPI. */
+const SVG_RASTER_SIDE = 4000;
+
 /**
- * Un SVG affiché via <img> ne peut exécuter aucun script : sûr pour l'aperçu.
- * S'il n'a pas de taille intrinsèque, on lui donne une base de 1000 px de large.
- * Un SVG étant vectoriel, son « DPI » est considéré comme parfait (2000 px de référence).
+ * SVG : rasterisé dans le navigateur en PNG de 4000 px de côté long.
+ * Un SVG affiché via <img> ne peut exécuter aucun script ; seul le PNG obtenu part au serveur,
+ * qui n'a donc jamais à stocker ni servir de SVG (pas de risque de script embarqué).
  */
-async function loadSvg(url: string): Promise<{ image: HTMLImageElement; pxW: number; pxH: number }> {
+async function rasterizeSvg(url: string): Promise<{ image: ImageBitmap; pxW: number; pxH: number; uploadBlob: Blob }> {
   const img = new Image();
   img.decoding = "async";
   img.src = url;
   await img.decode();
-  let w = img.naturalWidth || 1000;
-  let h = img.naturalHeight || 1000;
-  const k = 2000 / Math.max(w, h);
-  w = Math.round(w * k);
-  h = Math.round(h * k);
-  img.width = w;
-  img.height = h;
-  return { image: img, pxW: w * 4, pxH: h * 4 };
+  const w0 = img.naturalWidth || 1000;
+  const h0 = img.naturalHeight || 1000;
+  const k = SVG_RASTER_SIDE / Math.max(w0, h0);
+  const w = Math.round(w0 * k);
+  const h = Math.round(h0 * k);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new ImportError("Impossible de lire ce SVG.");
+  ctx.drawImage(img, 0, 0, w, h);
+  const uploadBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new ImportError("Impossible de convertir ce SVG."))), "image/png"));
+  // Version réduite pour l'affichage (mémoire GPU)
+  const image = await createImageBitmap(canvas, { resizeWidth: Math.round(w / 2), resizeHeight: Math.round(h / 2), resizeQuality: "high" });
+  canvas.width = canvas.height = 0;
+  return { image, pxW: w, pxH: h, uploadBlob };
 }

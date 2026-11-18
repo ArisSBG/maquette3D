@@ -43,7 +43,7 @@ export function AddPanel() {
     try {
       const img = await importImage(file);
       const id = newLayerId("i");
-      imageRegistry.set(id, { image: img.image, url: img.url });
+      imageRegistry.set(id, { image: img.image, url: img.url, upload: img.uploadBlob });
       store.getState().addImageLayer({ id, name: file.name.slice(0, 200), pxW: img.pxW, pxH: img.pxH });
       store.getState().bumpImages();
     } catch (err) {
@@ -82,6 +82,8 @@ export function LayersList() {
   const zone = useConfigurator((s) => s.zones.find((z) => z.slug === s.activeZone));
   const layers = useConfigurator((s) => s.config.zones[s.activeZone]?.layers) ?? NO_LAYERS;
   const selectedId = useConfigurator((s) => s.selectedId);
+  // Les vignettes dépendent des images chargées (hors état React) : on se réabonne à leur version.
+  useConfigurator((s) => s.imagesVersion);
   const store = useConfiguratorStore();
 
   if (layers.length === 0) {

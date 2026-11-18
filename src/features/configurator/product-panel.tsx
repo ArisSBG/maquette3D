@@ -5,7 +5,7 @@ import { Check, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { contrastInk, isLight } from "@/lib/color";
 import { formatFcfa } from "@/lib/money";
-import { computePrice } from "@/lib/pricing/compute";
+import { priceForConfig } from "@/lib/pricing/for-config";
 import { cn } from "@/lib/utils";
 import { useConfigurator, useConfiguratorStore } from "./context";
 import type { ConfiguratorProduct } from "./types";
@@ -87,23 +87,7 @@ export function QuantityAndPrice({ product }: { product: ConfiguratorProduct }) 
   const store = useConfiguratorStore();
   const config = useConfigurator((s) => s.config);
 
-  const price = useMemo(() => {
-    const options = product.options.flatMap((o) => {
-      const v = o.values.find((x) => x.id === config.options[o.code]);
-      return v ? [{ priceModifier: v.priceModifier, priceMultiplier: v.priceMultiplier }] : [];
-    });
-    // Seules les zones qui portent au moins un élément sont facturées.
-    const zoneSurcharges = product.zones.filter((z) => (config.zones[z.slug]?.layers.length ?? 0) > 0).map((z) => z.surcharge);
-    return computePrice({
-      basePrice: product.basePrice,
-      minQuantity: product.minQuantity,
-      quantity: config.quantity,
-      tiers: product.tiers,
-      setupFee: product.setupFee,
-      options,
-      zoneSurcharges,
-    });
-  }, [product, config]);
+  const price = useMemo(() => priceForConfig(product, config), [product, config]);
 
   const setQ = (q: number) => store.getState().setQuantity(q);
 

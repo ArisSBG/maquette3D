@@ -19,3 +19,20 @@ test("configurateur : une seule scène WebGL sur la page", async ({ page }) => {
   await expect(page.locator("[data-viewer-state=ready]")).toBeVisible({ timeout: 30_000 });
   expect(await page.locator("canvas[data-engine]").count()).toBe(1);
 });
+
+test("maquette : enregistrement, référence MQ- et lien partagé rechargeable", async ({ page }) => {
+  await page.goto("/produit/carte-de-visite");
+  await page.getByRole("button", { name: "Ajouter un texte" }).click();
+  await page.getByRole("textbox", { name: "Texte", exact: true }).fill("Awa Sawadogo");
+
+  await page.getByRole("button", { name: "Enregistrer ma maquette" }).locator("visible=true").first().click();
+  const reference = page.getByText(/^MQ-[A-Z0-9]{8}$/).locator("visible=true").first();
+  await expect(reference).toBeVisible({ timeout: 20_000 });
+  const ref = await reference.textContent();
+  const link = await page.getByRole("textbox", { name: "Lien de la maquette" }).locator("visible=true").first().inputValue();
+  expect(link).toMatch(/\/m\/[A-Za-z0-9_-]{20,}$/);
+
+  await page.goto(new URL(link).pathname);
+  await expect(page.getByRole("heading", { name: `Maquette ${ref}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Awa Sawadogo/ })).toBeVisible();
+});
