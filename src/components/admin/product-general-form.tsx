@@ -113,7 +113,7 @@ export function ProductGeneralForm({
           </span>
         ) : null}
         {state.error ? (
-          <span className="text-sm font-medium text-chart-red-700" role="alert">
+          <span className="text-sm font-medium text-danger-700" role="alert">
             {state.error}
           </span>
         ) : null}

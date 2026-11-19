@@ -34,11 +34,11 @@ export function ColorPicker({ product }: { product: ConfiguratorProduct }) {
               title={c.name}
               className={cn(
                 "grid size-11 place-items-center rounded-full border-2 transition focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none",
-                selected ? "border-chart-blue" : "border-transparent hover:border-chart-blue/30",
+                selected ? "border-brand" : "border-transparent hover:border-brand/30",
               )}
             >
               <span className="grid size-8 place-items-center rounded-full border border-black/10" style={{ backgroundColor: c.hex }}>
-                {selected ? <Check className={cn("size-4", isLight(c.hex) ? "text-chart-blue-900" : "text-white")} aria-hidden /> : null}
+                {selected ? <Check className={cn("size-4", isLight(c.hex) ? "text-brand-900" : "text-white")} aria-hidden /> : null}
               </span>
             </button>
           );
@@ -68,7 +68,7 @@ export function OptionsPicker({ product }: { product: ConfiguratorProduct }) {
                   onClick={() => store.getState().setOption(o.code, v.id)}
                   className={cn(
                     "min-h-10 rounded-md border px-3 text-sm font-semibold transition-colors",
-                    active ? "border-chart-blue bg-chart-blue text-white" : "border-input bg-background hover:border-chart-blue/40",
+                    active ? "border-brand bg-brand text-white" : "border-input bg-background hover:border-brand/40",
                   )}
                 >
                   {v.label}
@@ -121,15 +121,15 @@ export function QuantityAndPrice({ product }: { product: ConfiguratorProduct }) 
         ) : null}
       </div>
 
-      <div className="rounded-xl bg-chart-blue p-4 text-white" aria-live="polite">
+      <div className="rounded-xl bg-brand p-4 text-white" aria-live="polite">
         <p className="text-sm text-white/75">Prix indicatif</p>
         <p className="tabular text-3xl font-extrabold">{formatFcfa(price.total)}</p>
         <p className="tabular mt-1 text-sm text-white/80">
           {formatFcfa(price.unitPrice)} / pièce × {price.billedQuantity}
-          {price.discountPct > 0 ? <span className="ml-1 rounded bg-chart-yellow px-1.5 py-0.5 text-xs font-bold text-chart-blue-900">−{price.discountPct} %</span> : null}
+          {price.discountPct > 0 ? <span className="ml-1 rounded bg-select px-1.5 py-0.5 text-xs font-bold text-brand-900">−{price.discountPct} %</span> : null}
         </p>
         {price.setupFee > 0 ? <p className="tabular text-xs text-white/70">dont {formatFcfa(price.setupFee)} de frais de préparation</p> : null}
-        <p className="mt-2 text-xs text-white/65">Le prix final est confirmé par l&apos;équipe CHART dans le devis.</p>
+        <p className="mt-2 text-xs text-white/65">Prix indicatif, confirmé lors du devis.</p>
       </div>
     </div>
   );

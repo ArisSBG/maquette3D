@@ -80,7 +80,7 @@ export function ProductViewer({ modelUrl, fitKey, color, fallback, className }: 
       {support.status === "lost" ? (
         <div className="absolute inset-0 grid place-items-center bg-white/80 p-6 text-center">
           <div className="space-y-3">
-            <p className="font-bold text-chart-blue">L&apos;affichage 3D s&apos;est interrompu.</p>
+            <p className="font-bold text-brand">L&apos;affichage 3D s&apos;est interrompu.</p>
             <p className="text-sm text-muted-foreground">Votre téléphone a libéré de la mémoire. Votre maquette n&apos;est pas perdue.</p>
             <Button onClick={reload}>
               <RotateCcw aria-hidden /> Relancer la 3D
@@ -91,7 +91,7 @@ export function ProductViewer({ modelUrl, fitKey, color, fallback, className }: 
 
       {support.status !== "lost" && !ready ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status">
-          <span className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-chart-blue shadow-sm">
+          <span className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-brand shadow-sm">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Chargement du modèle 3D…
           </span>
         </div>

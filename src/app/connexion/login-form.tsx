@@ -22,7 +22,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
         <Input id="password" name="password" type="password" autoComplete="current-password" required />
       </div>
       {state.error ? (
-        <p role="alert" className="rounded-md bg-chart-red/10 px-3 py-2 text-sm font-medium text-chart-red-700">
+        <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm font-medium text-danger-700">
           {state.error}
         </p>
       ) : null}

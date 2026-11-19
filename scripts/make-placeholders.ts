@@ -220,59 +220,65 @@ function buildTshirt(): Document {
   // L'encolure descend plus bas devant que derrière
   const neckDrop = (a: number) => (Math.sin(a) > 0 ? 0.055 : 0.018) * Math.pow(Math.abs(Math.sin(a)), 1.5);
 
-  const body = new Geo();
-  body.grid(ROWS + 1, SEG + 1, (row, col) => {
-    const t = row / ROWS;
-    const a = -(col / SEG) * Math.PI * 2;
-    // Section en superellipse : devant et dos assez plats, côtés arrondis
-    const e = 2.6;
+  // Le t-shirt est construit en pièces séparées (devant, dos, deux manches) dont les UV forment un
+  // vrai patron à plat, comme celui d'un vêtement : c'est ce patron que le client voit dans le gabarit 2D.
+  // Échelle des UV uniforme : 1 unité UV = SHEET mètres, donc le patron est à l'échelle réelle (zone 1600 × 1600 mm).
+  const SHEET = 1.6;
+  const e = 2.6;
+  const torso = (a: number, t: number): Vec3 => {
     const cx = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), 2 / e);
     const cz = Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 2 / e);
     const y = t * HEIGHT - (t > 0.9 ? neckDrop(a) * ((t - 0.9) / 0.1) : 0);
-    return { p: [cx * profile(halfW, t), y, cz * profile(halfD, t)] };
-  });
+    return [cx * profile(halfW, t), y, cz * profile(halfD, t)];
+  };
+  const dist = (p: Vec3, q: Vec3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
-  // Manches : tubes courts qui partent de l'épaule vers l'extérieur et le bas
+  const body = new Geo();
+  /**
+   * Pièce de torse : rangées de points à hauteur t, colonnes de a0 vers a1 (sens qui oriente les faces vers l'extérieur).
+   * u = centre de la pièce + abscisse curviligne depuis le milieu de la rangée → la pièce garde sa vraie largeur,
+   * qui rétrécit aux épaules : on obtient la silhouette d'un patron.
+   */
+  const panel = (a0: number, a1: number, uCenter: number, v0: number) => {
+    const C = SEG / 2;
+    const rows: Vec3[][] = [];
+    for (let r = 0; r <= ROWS; r++) rows.push(Array.from({ length: C + 1 }, (_, c) => torso(a0 + ((a1 - a0) * c) / C, r / ROWS)));
+    body.grid(ROWS + 1, C + 1, (r, c) => {
+      const row = rows[r]!;
+      const cum = [0];
+      for (let k = 1; k < row.length; k++) cum.push(cum[k - 1]! + dist(row[k]!, row[k - 1]!));
+      const mid = cum[C / 2]!;
+      const p = row[c]!;
+      return { p, uv: [uCenter + (cum[c]! - mid) / SHEET, v0 + p[1] / SHEET] };
+    });
+  };
+  panel(Math.PI, 0, 0.26, 0.06); // devant : vu de face, de la gauche (-X) vers la droite (+X)
+  panel(0, -Math.PI, 0.74, 0.06); // dos : vu de dos, de la gauche (+X) vers la droite (-X)
+
+  // Manches : tubes courts inclinés ; dépliées à plat au-dessus des pièces de torse.
   for (const side of [-1, 1]) {
     const SR = 18, SL = 8;
-    body.grid(SL + 1, SR + 1, (i, j) => {
-      const s = i / SL;
+    const sleevePoint = (i: number, j: number): Vec3 => {
+      const sl = i / SL;
       const phi = (j / SR) * Math.PI * 2 * side;
-      const cxp = side * lerp(0.2, 0.39, s);
-      const cyp = lerp(0.585, 0.5, s);
-      const rad = lerp(0.105, 0.078, s);
-      // axe de la manche incliné de ~25° vers le bas
+      const cxp = side * lerp(0.2, 0.39, sl);
+      const cyp = lerp(0.585, 0.5, sl);
+      const rad = lerp(0.105, 0.078, sl);
       const tilt = side * 0.42;
       const ry = Math.cos(phi) * rad, rz = Math.sin(phi) * rad * 0.82;
-      return { p: [cxp + ry * Math.sin(tilt), cyp + ry * Math.cos(tilt), rz] };
+      return [cxp + ry * Math.sin(tilt), cyp + ry * Math.cos(tilt), rz];
+    };
+    const uCenter = side === -1 ? 0.26 : 0.74;
+    const length = Array.from({ length: SL }, (_, i) => dist(sleevePoint(i + 1, 0), sleevePoint(i, 0)));
+    body.grid(SL + 1, SR + 1, (i, j) => {
+      const ring = Array.from({ length: SR + 1 }, (_, k) => sleevePoint(i, k));
+      const cum = [0];
+      for (let k = 1; k <= SR; k++) cum.push(cum[k - 1]! + dist(ring[k]!, ring[k - 1]!));
+      const along = length.slice(0, i).reduce((x, y) => x + y, 0);
+      return { p: ring[j]!, uv: [uCenter + (cum[j]! - cum[SR]! / 2) / SHEET, 0.66 + along / SHEET] };
     });
   }
   addMesh(doc, "body", body, fabric);
-
-  // Zones d'impression : patchs qui épousent le torse, 1,5 mm au-dessus du tissu.
-  // Pour une hauteur y donnée, la section est une superellipse : z = D·(1 − |x/W|^e)^(1/e).
-  const print = doc.createMaterial("print").setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.92).setMetallicFactor(0).setAlphaMode("BLEND");
-  const surfaceZ = (x: number, y: number) => {
-    const t = Math.min(1, Math.max(0, y / HEIGHT));
-    const W = profile(halfW, t), D = profile(halfD, t), e = 2.6;
-    return D * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / W), e)), 1 / e);
-  };
-  const patch = (name: string, widthM: number, heightM: number, yBottom: number, side: 1 | -1) => {
-    const g = new Geo();
-    const COLS = 24, ROWS_P = 24;
-    g.grid(ROWS_P + 1, COLS + 1, (row, col) => {
-      const u = col / COLS, v = row / ROWS_P;
-      // Vu de face (devant) ou de dos (dos), u croît de la gauche vers la droite de l'observateur.
-      const x = side * (u - 0.5) * widthM;
-      const y = yBottom + v * heightM;
-      return { p: [x, y, side * (surfaceZ(x, y) + 0.0015)], uv: [u, v] };
-    });
-    // Le dos est vu depuis -Z : on inverse l'ordre des sommets pour orienter ses faces vers l'extérieur.
-    if (side === -1) for (let i = 0; i < g.indices.length; i += 3) [g.indices[i + 1], g.indices[i + 2]] = [g.indices[i + 2]!, g.indices[i + 1]!];
-    addMesh(doc, name, g, print);
-  };
-  patch("print_zone_front", 0.28, 0.35, 0.2, 1);
-  patch("print_zone_back", 0.3, 0.4, 0.14, -1);
   return doc;
 }
 

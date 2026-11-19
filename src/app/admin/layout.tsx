@@ -9,7 +9,7 @@ import { can, type Action } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/schemas/enums";
 import { getStaffUser } from "@/server/auth-guard";
 
-export const metadata: Metadata = { title: { default: "Back office", template: "%s · Back office CHART" }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "Back office", template: "%s · Back office" }, robots: { index: false } };
 
 const NAV: (AdminNavItem & { action: Action })[] = [
   { key: "dashboard", href: "/admin", label: "Tableau de bord", action: "dashboard.view" },

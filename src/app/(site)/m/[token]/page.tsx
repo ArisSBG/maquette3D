@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Configurator } from "@/features/configurator/configurator";
+import { BRAND } from "@/lib/brand";
 import { formatFcfa } from "@/lib/money";
 import { MOCKUP_STATUS_LABELS } from "@/lib/schemas/enums";
 import { currentGuestHash } from "@/server/guest";
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     robots: { index: false, follow: false },
     openGraph: {
       title,
-      description: "Maquette personnalisée réalisée sur CHART Studio 3D.",
+      description: `Maquette personnalisée réalisée avec ${BRAND.name}.`,
       url: `/m/${token}`,
       // Rendu de la maquette : vue avant filigranée (générée à l'export).
       images: m.views.FRONT ? [{ url: m.views.FRONT, width: 1600, height: 1600, alt: title }] : undefined,
@@ -39,9 +40,9 @@ export default async function SharedMockupPage({ params }: Params) {
     // Maquettes importées de l'ancien site : positions non reproductibles, on montre les vues enregistrées.
     return (
       <div className="mx-auto max-w-3xl space-y-4 px-4 py-10">
-        <h1 className="text-2xl font-extrabold text-chart-blue">Maquette {m.reference}</h1>
+        <h1 className="text-2xl font-extrabold text-brand">Maquette {m.reference}</h1>
         <p className="text-muted-foreground">Cette maquette a été créée sur l&apos;ancien éditeur. Vous pouvez en créer une nouvelle à partir du produit.</p>
-        <Link href={`/produit/${m.product.slug}`} className="font-semibold text-chart-blue underline">
+        <Link href={`/produit/${m.product.slug}`} className="font-semibold text-brand underline">
           Personnaliser « {m.product.name} »
         </Link>
       </div>
@@ -51,16 +52,16 @@ export default async function SharedMockupPage({ params }: Params) {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-5 sm:py-8">
       <nav aria-label="Fil d'Ariane" className="mb-3 flex items-center gap-1 text-sm text-muted-foreground">
-        <Link href="/#catalogue" className="hover:text-chart-blue">
+        <Link href="/#catalogue" className="hover:text-brand">
           Catalogue
         </Link>
         <ChevronRight className="size-3.5" aria-hidden />
-        <Link href={`/produit/${m.product.slug}`} className="hover:text-chart-blue">
+        <Link href={`/produit/${m.product.slug}`} className="hover:text-brand">
           {m.product.name}
         </Link>
       </nav>
       <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
-        <h1 className="text-2xl font-extrabold text-chart-blue sm:text-3xl">
+        <h1 className="text-2xl font-extrabold text-brand sm:text-3xl">
           Maquette <span className="tabular">{m.reference}</span>
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -68,7 +69,7 @@ export default async function SharedMockupPage({ params }: Params) {
           {m.indicativePrice != null ? (
             <>
               {" "}
-              · <span className="tabular font-bold text-chart-red">{formatFcfa(m.indicativePrice)}</span>
+              · <span className="tabular font-bold text-danger">{formatFcfa(m.indicativePrice)}</span>
             </>
           ) : null}
         </p>

@@ -1,7 +1,8 @@
-# CHART Studio 3D
+# Maquette
 
-Configurateur de maquettes 3D et back office de CHART (design graphique et impression, Ouagadougou).
-Ce site remplace le module « maquettes » du site Laravel.
+Studio de maquettes produit en 3D et son back office : le client pose ses visuels sur le **patron UV** du produit
+(pièces dépliées à plat, comme dans les éditeurs de type Pacdora) et voit le résultat en direct sur le modèle 3D.
+Le nom et les couleurs se changent à un seul endroit : `src/lib/brand.ts` et les variables de `src/app/globals.css`.
 
 - **Site public** : catalogue → produit en 3D → logos et textes placés sur le modèle → prix indicatif → devis ou WhatsApp.
 - **Back office** (`/admin`) : produits 3D, zones d'impression, couleurs, options, prix, maquettes clients, devis.
@@ -129,9 +130,10 @@ ou `E2E_CHANNEL=chrome pnpm test:e2e` pour utiliser le Chrome installé.
 
 - Échelle réelle : **1 unité = 1 mètre**, Y vers le haut, face avant vers +Z, produit posé au sol (y = 0) et centré.
 - Le matériau du support s'appelle **`base`** : c'est lui qui prend la couleur choisie par le client.
-- Chaque surface imprimable est un objet séparé nommé **`print_zone_<code>`** (`print_zone_front`, `print_zone_back`, `print_zone_recto`…),
-  légèrement au-dessus de la surface (1 à 2 mm), avec des **UV qui remplissent le carré 0-1** :
-  (0,0) = coin bas-gauche de la zone vue de l'extérieur, (1,1) = coin haut-droit.
+- **Dépliez les UV** de la surface à personnaliser (Blender : *UV › Déplier*), toutes les pièces dans le carré 0-1, à une échelle
+  uniforme (*UV › Moyenne de l'échelle des îlots*, puis *Regrouper les îlots*). Ce dépliage **est** le patron que verra le client.
+- Variante pour une petite zone précise (recto d'une carte, bande d'un mug) : un objet séparé nommé **`print_zone_<code>`**,
+  posé 1 à 2 mm au-dessus de la surface, dont les UV remplissent le carré 0-1.
 - Export : *Fichier › Exporter › glTF 2.0*, format **glTF Binary (.glb)**.
 
 Vérification locale avant envoi (même code que le serveur) :
@@ -146,7 +148,8 @@ pnpm assets:inspect chemin/vers/modele.glb
 2. Onglet **Modèle 3D** : glissez le `.glb`. Il est conservé tel quel (stockage privé), optimisé (meshopt, textures WebP,
    simplification si plus de 50 000 triangles) puis publié. Le rapport affiche le poids et les triangles avant/après,
    les zones trouvées et les alertes. Une alerte rouge empêche la publication.
-3. Onglet **Zones d'impression** : au premier envoi, une zone est créée pour chaque `print_zone_*`, avec sa taille réelle
+3. Onglet **Zones d'impression** : au premier envoi, une zone est créée pour chaque `print_zone_*` (ou, à défaut, pour chaque
+   surface dépliée en UV : le patron complet), avec sa taille réelle
    **mesurée sur le modèle**. Vérifiez le nom affiché au client et les dimensions, ajoutez fond perdu, marge de sécurité
    et supplément éventuel, puis enregistrez.
 4. Onglet **Couleurs** : ajoutez les couleurs du support et choisissez la couleur par défaut.
@@ -156,8 +159,9 @@ pnpm assets:inspect chemin/vers/modele.glb
 
 ### Comment le client personnalise (configurateur)
 
-Inspiré des éditeurs de type Pacdora : à gauche les outils (zones, ajout de logo ou de texte, éléments, réglages),
-au centre le **gabarit 2D** de la zone à l'échelle réelle (grille millimétrée, marge de sécurité, fond perdu, traits de coupe),
-à droite l'**aperçu 3D synchronisé**. Le même moteur de dessin produit le gabarit et la texture plaquée sur le modèle :
+Inspiré des éditeurs de type Pacdora : à gauche l'import d'images (JPG, PNG, SVG) et la bibliothèque de la session, puis les
+réglages de l'élément sélectionné ; au centre le **patron UV** du produit sur le plan de travail (pièces calculées depuis le modèle,
+visuels découpés aux pièces, barre d'outils flottante : sélection, main, annuler/rétablir, zoom, aperçu ; barre d'actions sur
+l'élément sélectionné) ; à droite **Sauvegarder**, l'**aperçu 3D synchronisé**, la couleur, les options et le prix. Le même moteur de dessin produit le gabarit et la texture plaquée sur le modèle :
 ce qui est placé sur le gabarit est exactement ce qui apparaît sur le produit. Les logos peuvent aussi être déplacés
 directement sur le modèle 3D. Sur mobile, une bascule « Gabarit / Aperçu 3D » remplace les colonnes.

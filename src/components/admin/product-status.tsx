@@ -31,7 +31,7 @@ export function ProductStatusButton({ productId, status, blockers }: { productId
         {published ? "Retirer du catalogue" : "Publier dans le catalogue"}
       </Button>
       {error ? (
-        <p role="alert" className="max-w-xs text-right text-xs font-medium text-chart-red-700">
+        <p role="alert" className="max-w-xs text-right text-xs font-medium text-danger-700">
           {error}
         </p>
       ) : null}

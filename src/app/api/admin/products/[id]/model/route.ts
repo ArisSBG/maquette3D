@@ -47,17 +47,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const report = await processModelSource(product.id, source.id);
 
     // Premier modèle d'un produit sans zone : on crée les zones à partir des meshes print_zone_*,
-    // avec la taille réelle estimée depuis le modèle. L'admin n'a plus qu'à vérifier.
+    // ou, à défaut, des surfaces dépliées en UV (patron complet d'un vêtement…), avec la taille
+    // réelle estimée depuis le modèle. L'admin n'a plus qu'à vérifier.
     let createdZones = 0;
     if (product._count.zones === 0) {
-      for (const [i, z] of report.after.printZones.entries()) {
+      const candidates = report.after.printZones.length > 0 ? report.after.printZones : report.after.uvSurfaces;
+      for (const [i, z] of candidates.entries()) {
         if (!z.uvInUnitRange) continue;
         const [w, h] = z.printMm ?? [z.sizeMm[0], z.sizeMm[1]];
         await db.printZone.create({
           data: {
             productId: product.id,
             slug: z.slug.replace(/[^a-z0-9_]/gi, "_").toLowerCase() || `zone_${i + 1}`,
-            name: humanize(z.slug),
+            name: report.after.printZones.length > 0 ? humanize(z.slug) : candidates.length === 1 ? "Patron" : `Patron ${humanize(z.slug)}`,
             meshName: z.meshName,
             method: "UV",
             widthMm: Math.max(1, Math.round(w)),

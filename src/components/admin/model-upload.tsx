@@ -74,10 +74,10 @@ export function ModelUpload({ productId, hasModel }: { productId: string; hasMod
         onDrop={onDrop}
         className={cn(
           "flex flex-col items-center gap-3 rounded-xl border-2 border-dashed bg-card px-6 py-8 text-center transition-colors",
-          over ? "border-chart-blue bg-chart-blue-50" : "border-input",
+          over ? "border-brand bg-brand-50" : "border-input",
         )}
       >
-        {busy ? <Loader2 className="size-8 animate-spin text-chart-blue" aria-hidden /> : <UploadCloud className="size-8 text-chart-blue" aria-hidden />}
+        {busy ? <Loader2 className="size-8 animate-spin text-brand" aria-hidden /> : <UploadCloud className="size-8 text-brand" aria-hidden />}
         <div>
           <p className="font-bold">{hasModel ? "Remplacer le modèle 3D" : "Envoyer le modèle 3D"}</p>
           <p className="text-sm text-muted-foreground">Fichier .glb, {MAX_MB} Mo maximum. Glissez-le ici ou choisissez-le.</p>
@@ -100,20 +100,20 @@ export function ModelUpload({ productId, hasModel }: { productId: string; hasMod
         {phase.kind === "uploading" ? (
           <div className="w-full max-w-xs" role="status">
             <div className="h-2 overflow-hidden rounded-full bg-muted">
-              <div className="h-full bg-chart-blue transition-[width]" style={{ width: `${phase.pct}%` }} />
+              <div className="h-full bg-brand transition-[width]" style={{ width: `${phase.pct}%` }} />
             </div>
             <p className="tabular mt-1 text-xs text-muted-foreground">Envoi… {phase.pct} %</p>
           </div>
         ) : null}
         {phase.kind === "processing" ? (
-          <p className="text-sm font-medium text-chart-blue" role="status">
+          <p className="text-sm font-medium text-brand" role="status">
             Optimisation du modèle (compression, textures, vérifications)…
           </p>
         ) : null}
       </div>
 
       {phase.kind === "error" ? (
-        <p role="alert" className="flex items-start gap-2 rounded-md bg-chart-red/10 px-3 py-2 text-sm font-medium text-chart-red-700">
+        <p role="alert" className="flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-sm font-medium text-danger-700">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {phase.message}
         </p>
       ) : null}
@@ -169,15 +169,14 @@ export function ModelReport({ report }: { report: OptimizeReport }) {
       </div>
 
       <div>
-        <h3 className="mb-2 text-sm font-bold">Zones imprimables trouvées dans le fichier</h3>
-        {report.after.printZones.length === 0 ? (
+        <h3 className="mb-2 text-sm font-bold">Surfaces personnalisables (UV) trouvées dans le fichier</h3>
+        {(report.after.uvSurfaces.length > 0 ? report.after.uvSurfaces : report.after.printZones).length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Aucun mesh nommé <code className="rounded bg-muted px-1">print_zone_…</code>. Renommez dans Blender les surfaces à imprimer (ex.{" "}
-            <code className="rounded bg-muted px-1">print_zone_front</code>) et renvoyez le fichier.
+            Aucune surface dépliée en UV. Dans Blender, dépliez les UV du modèle (UV › Déplier) pour obtenir le patron, puis renvoyez le fichier.
           </p>
         ) : (
           <ul className="divide-y rounded-xl border bg-card text-sm">
-            {report.after.printZones.map((z) => (
+            {(report.after.uvSurfaces.length > 0 ? report.after.uvSurfaces : report.after.printZones).map((z) => (
               <li key={z.meshName} className="flex items-center justify-between gap-3 px-4 py-2">
                 <code className="text-xs">{z.meshName}</code>
                 <span className="tabular text-muted-foreground">
@@ -196,9 +195,9 @@ export function ModelReport({ report }: { report: OptimizeReport }) {
               key={a.code + a.message}
               className={cn(
                 "flex items-start gap-2 rounded-md px-3 py-2 text-sm",
-                a.level === "error" && "bg-chart-red/10 text-chart-red-700",
-                a.level === "warning" && "bg-chart-yellow-100 text-amber-900",
-                a.level === "info" && "bg-chart-blue-50 text-chart-blue",
+                a.level === "error" && "bg-danger/10 text-danger-700",
+                a.level === "warning" && "bg-select-100 text-amber-900",
+                a.level === "info" && "bg-brand-50 text-brand",
               )}
             >
               {a.level === "info" ? <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> : <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}

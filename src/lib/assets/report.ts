@@ -30,6 +30,8 @@ export const modelStatsSchema = z.object({
   /** Boîte englobante en mètres */
   bounds: z.object({ min: z.tuple([z.number(), z.number(), z.number()]), max: z.tuple([z.number(), z.number(), z.number()]) }),
   printZones: z.array(printZoneMeshSchema),
+  /** Toutes les surfaces avec UV (zones possibles), y compris les print_zone_* ; absent des anciens rapports */
+  uvSurfaces: z.array(printZoneMeshSchema).default([]),
 });
 export type ModelStats = z.infer<typeof modelStatsSchema>;
 

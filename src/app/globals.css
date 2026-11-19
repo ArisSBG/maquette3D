@@ -4,55 +4,56 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Charte CHART : bleu #002B6A (primaire), jaune #F9C918 (secondaire), rouge #E20023 (CTA).
+ * Charte « Maquette » : violet (marque et actions), encre bleu nuit (textes, barre latérale),
+ * bleu de sélection (élément sélectionné, repères), gris clair « plan de travail ».
  * Les variables suivent la convention shadcn/ui pour que les composants générés
  * par la CLI shadcn prennent directement les couleurs de la marque.
  */
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 
-  --chart-blue: #002b6a;
-  --chart-blue-900: #001a42;
-  --chart-blue-700: #0a3d87;
-  --chart-blue-50: #eef3fb;
-  --chart-yellow: #f9c918;
-  --chart-yellow-100: #fdf1c2;
-  --chart-red: #e20023;
-  --chart-red-700: #b8001c;
+  --brand: #6c47ff;
+  --brand-900: #1d1a39;
+  --brand-700: #5531e8;
+  --brand-50: #f1edff;
+  --select: #2f7bff;
+  --select-100: #e5efff;
+  --danger: #e5484d;
+  --danger-700: #c22f35;
 
   --background: #ffffff;
-  --foreground: #0d1b33;
+  --foreground: #1d1a39;
   --card: #ffffff;
-  --card-foreground: #0d1b33;
+  --card-foreground: #1d1a39;
   --popover: #ffffff;
-  --popover-foreground: #0d1b33;
-  --primary: var(--chart-blue);
+  --popover-foreground: #1d1a39;
+  --primary: var(--brand);
   --primary-foreground: #ffffff;
-  --secondary: var(--chart-yellow);
-  --secondary-foreground: var(--chart-blue-900);
-  --muted: #f3f5f9;
-  --muted-foreground: #5b6578;
-  --accent: var(--chart-blue-50);
-  --accent-foreground: var(--chart-blue);
-  --destructive: var(--chart-red);
+  --secondary: var(--brand-50);
+  --secondary-foreground: var(--brand-700);
+  --muted: #f2f3f5;
+  --muted-foreground: #646778;
+  --accent: var(--brand-50);
+  --accent-foreground: var(--brand);
+  --destructive: var(--danger);
   --destructive-foreground: #ffffff;
-  --cta: var(--chart-red);
+  --cta: var(--brand);
   --cta-foreground: #ffffff;
-  --border: #e2e7ef;
-  --input: #d5dce7;
-  --ring: var(--chart-blue-700);
+  --border: #e6e7eb;
+  --input: #d9dbe1;
+  --ring: var(--brand);
 
-  --sidebar: var(--chart-blue);
-  --sidebar-foreground: #dbe5f5;
-  --sidebar-primary: var(--chart-yellow);
-  --sidebar-primary-foreground: var(--chart-blue-900);
+  --sidebar: var(--brand-900);
+  --sidebar-foreground: #c9c7e0;
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: rgba(255, 255, 255, 0.08);
   --sidebar-accent-foreground: #ffffff;
   --sidebar-border: rgba(255, 255, 255, 0.1);
 }
 
 @theme inline {
-  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -83,14 +84,14 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
 
-  --color-chart-blue: var(--chart-blue);
-  --color-chart-blue-900: var(--chart-blue-900);
-  --color-chart-blue-700: var(--chart-blue-700);
-  --color-chart-blue-50: var(--chart-blue-50);
-  --color-chart-yellow: var(--chart-yellow);
-  --color-chart-yellow-100: var(--chart-yellow-100);
-  --color-chart-red: var(--chart-red);
-  --color-chart-red-700: var(--chart-red-700);
+  --color-brand: var(--brand);
+  --color-brand-900: var(--brand-900);
+  --color-brand-700: var(--brand-700);
+  --color-brand-50: var(--brand-50);
+  --color-select: var(--select);
+  --color-select-100: var(--select-100);
+  --color-danger: var(--danger);
+  --color-danger-700: var(--danger-700);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

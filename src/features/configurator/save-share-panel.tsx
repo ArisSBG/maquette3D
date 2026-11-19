@@ -111,7 +111,7 @@ export function SaveSharePanel({ product, captureSize }: { product: Configurator
         <div className="space-y-2 rounded-xl border bg-card p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              Référence <span className="tabular font-bold text-chart-blue">{mockup.reference}</span>
+              Référence <span className="tabular font-bold text-brand">{mockup.reference}</span>
             </p>
             {mockup.canEdit && !dirty ? (
               <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
@@ -140,7 +140,7 @@ export function SaveSharePanel({ product, captureSize }: { product: Configurator
         {!mockup || dirty || !mockup.canEdit ? (
           <Button type="button" onClick={save} disabled={busy || layerCount === 0} size="lg">
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />}
-            {!mockup ? "Enregistrer ma maquette" : mockup.canEdit ? "Enregistrer les modifications" : "Enregistrer une copie"}
+            {!mockup ? "Sauvegarder" : mockup.canEdit ? "Sauvegarder les modifications" : "Sauvegarder une copie"}
           </Button>
         ) : null}
         <Button type="button" variant="outline" onClick={exportAll} disabled={busy || layerCount === 0} size="lg">
@@ -150,19 +150,19 @@ export function SaveSharePanel({ product, captureSize }: { product: Configurator
       </div>
 
       {phase.kind === "busy" ? (
-        <p className="flex items-center gap-2 text-sm font-medium text-chart-blue" role="status">
+        <p className="flex items-center gap-2 text-sm font-medium text-brand" role="status">
           <Loader2 className="size-4 animate-spin" aria-hidden /> {phase.label}
         </p>
       ) : null}
       {phase.kind === "error" ? (
-        <p role="alert" className="flex items-start gap-2 rounded-md bg-chart-red/10 px-3 py-2 text-sm font-medium text-chart-red-700">
+        <p role="alert" className="flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-sm font-medium text-danger-700">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> {phase.message}
         </p>
       ) : null}
 
       {phase.kind === "ready" ? (
-        <div className="space-y-3 rounded-xl border border-chart-yellow bg-chart-yellow-100/40 p-3">
-          <p className="text-sm font-bold text-chart-blue">Vos 4 vues sont prêtes</p>
+        <div className="space-y-3 rounded-xl border border-select bg-select-100/40 p-3">
+          <p className="text-sm font-bold text-brand">Vos 4 vues sont prêtes</p>
           <ul className="grid grid-cols-4 gap-1.5">
             {(Object.keys(VIEW_LABELS) as CaptureAngle[]).map((a) => (
               <li key={a} className="space-y-0.5 text-center">
@@ -177,7 +177,7 @@ export function SaveSharePanel({ product, captureSize }: { product: Configurator
             {detectPlatform() === "android" ? "Enregistrer les 4 images" : detectPlatform() === "ios" ? "Enregistrer ou partager" : "Télécharger le ZIP"}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Fichiers : {Object.values(VIEW_FILE_NAMES).map((n) => `${store.getState().mockup?.reference}-${n}.png`).join(", ")}. Les vues portent le filigrane CHART.
+            Fichiers : {Object.values(VIEW_FILE_NAMES).map((n) => `${store.getState().mockup?.reference}-${n}.png`).join(", ")}. Les vues portent le filigrane.
           </p>
         </div>
       ) : null}

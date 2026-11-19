@@ -63,15 +63,15 @@ export default async function ProductAdminPage({ params, searchParams }: { param
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href="/admin/produits" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-chart-blue">
+          <Link href="/admin/produits" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-brand">
             <ChevronLeft className="size-4" aria-hidden /> Produits 3D
           </Link>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-chart-blue">{product.name}</h1>
+            <h1 className="text-2xl font-extrabold text-brand">{product.name}</h1>
             <Badge variant={product.status === "PUBLISHED" ? "success" : "warning"}>{PRODUCT_STATUS_LABELS[product.status]}</Badge>
           </div>
           {product.status === "PUBLISHED" ? (
-            <Link href={`/produit/${product.slug}`} target="_blank" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-chart-blue hover:underline">
+            <Link href={`/produit/${product.slug}`} target="_blank" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
               Voir la page client <ExternalLink className="size-3.5" aria-hidden />
             </Link>
           ) : null}
@@ -80,7 +80,7 @@ export default async function ProductAdminPage({ params, searchParams }: { param
       </div>
 
       {blockers.length > 0 && product.status !== "PUBLISHED" ? (
-        <div className="rounded-xl border border-chart-yellow bg-chart-yellow-100/50 px-4 py-3 text-sm">
+        <div className="rounded-xl border border-select bg-select-100/50 px-4 py-3 text-sm">
           <p className="font-bold text-amber-900">Avant de publier :</p>
           <ul className="mt-1 list-inside list-disc text-amber-900">
             {blockers.map((b) => (
@@ -98,11 +98,11 @@ export default async function ProductAdminPage({ params, searchParams }: { param
             aria-current={tab === t.key ? "page" : undefined}
             className={cn(
               "-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
-              tab === t.key ? "border-chart-blue text-chart-blue" : "border-transparent text-muted-foreground hover:text-foreground",
+              tab === t.key ? "border-brand text-brand" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
             {t.label}
-            {t.key === "zones" && product.zones.some((z) => z.needsReview) ? <span className="ml-1.5 inline-block size-2 rounded-full bg-chart-yellow" aria-label="à vérifier" /> : null}
+            {t.key === "zones" && product.zones.some((z) => z.needsReview) ? <span className="ml-1.5 inline-block size-2 rounded-full bg-select" aria-label="à vérifier" /> : null}
           </Link>
         ))}
       </nav>
@@ -160,7 +160,7 @@ export default async function ProductAdminPage({ params, searchParams }: { param
             surcharge: z.surcharge,
             needsReview: z.needsReview,
           }))}
-          meshes={{ all: report.success ? report.data.after.meshes : [], printZones: report.success ? report.data.after.printZones : [] }}
+          meshes={{ all: report.success ? report.data.after.meshes : [], surfaces: report.success ? (report.data.after.uvSurfaces.length > 0 ? report.data.after.uvSurfaces : report.data.after.printZones) : [] }}
         />
       ) : null}
 

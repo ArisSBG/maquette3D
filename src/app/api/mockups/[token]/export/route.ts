@@ -16,7 +16,7 @@ const MAX_VIEW_BYTES = 6 * 1024 * 1024;
 
 /**
  * Export des 4 vues. Le navigateur envoie les vues SANS filigrane (rendues par WebGL) ;
- * le serveur les range dans le bucket privé (réservées à l'équipe CHART), produit les versions
+ * le serveur les range dans le bucket privé (réservées à l'équipe), produit les versions
  * filigranées (bucket public, clé imprévisible) et ne renvoie que celles-ci au client.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {

@@ -66,7 +66,7 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
   let triangles = 0;
   let vertices = 0;
   const meshNames = new Set<string>();
-  const printZones: PrintZoneMesh[] = [];
+  const uvSurfaces: PrintZoneMesh[] = [];
 
   for (const node of root.listNodes()) {
     const mesh = node.getMesh();
@@ -78,7 +78,9 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
     triangles += tri;
     for (const prim of mesh.listPrimitives()) vertices += prim.getAttribute("POSITION")?.getCount() ?? 0;
 
-    if (name.startsWith(PRINT_ZONE_PREFIX)) {
+    // Toute surface avec des UV peut porter un visuel (patron complet d'un vêtement, bande d'un mug…).
+    const hasAnyUv = mesh.listPrimitives().some((p) => p.getAttribute("TEXCOORD_0"));
+    if (hasAnyUv || name.startsWith(PRINT_ZONE_PREFIX)) {
       let hasUv = true;
       let inRange = true;
       for (const prim of mesh.listPrimitives()) {
@@ -94,9 +96,11 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
       }
       const b = getBounds(node);
       const printMm = hasUv ? estimatePrintSize(mesh, node.getWorldMatrix()) : undefined;
-      printZones.push({
+      // UV dégénérées (toutes à 0, ex. corps d'un objet sans dépliage) : pas une surface utilisable.
+      if (!name.startsWith(PRINT_ZONE_PREFIX) && !printMm) continue;
+      uvSurfaces.push({
         meshName: name,
-        slug: name.slice(PRINT_ZONE_PREFIX.length),
+        slug: (name.startsWith(PRINT_ZONE_PREFIX) ? name.slice(PRINT_ZONE_PREFIX.length) : name).toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "") || "zone",
         triangles: tri,
         hasUv,
         uvInUnitRange: hasUv && inRange,
@@ -123,7 +127,8 @@ export function collectStats(doc: Document, bytes: number): ModelStats {
       min: [round(bounds.min[0] ?? 0), round(bounds.min[1] ?? 0), round(bounds.min[2] ?? 0)],
       max: [round(bounds.max[0] ?? 0), round(bounds.max[1] ?? 0), round(bounds.max[2] ?? 0)],
     },
-    printZones,
+    printZones: uvSurfaces.filter((z) => z.meshName.startsWith(PRINT_ZONE_PREFIX)),
+    uvSurfaces,
   };
 }
 
@@ -217,12 +222,14 @@ export function buildAlerts(stats: ModelStats, budget = { maxTriangles: MODEL_BU
     });
   }
 
-  if (stats.printZones.length === 0) {
+  if (stats.uvSurfaces.length === 0) {
     alerts.push({
-      level: "info",
-      code: "no-print-zone",
-      message: "Aucun mesh « print_zone_* » : seules des zones en méthode decal pourront être définies.",
+      level: "error",
+      code: "no-uv",
+      message: "Aucune surface n'a de coordonnées UV : impossible d'y placer un visuel. Dépliez les UV du modèle (Blender : UV › Déplier) et renvoyez-le.",
     });
+  } else if (!stats.uvSurfaces.some((z) => z.uvInUnitRange)) {
+    alerts.push({ level: "error", code: "uv-range", message: "Les UV du modèle sortent du carré 0-1 : regroupez-les dans le carré (Blender : UV › Mettre à l'échelle des îlots / Regrouper les îlots)." });
   }
   for (const zone of stats.printZones) {
     if (!zone.hasUv) {

@@ -15,10 +15,10 @@ export default async function NewProductPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/admin/produits" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-chart-blue">
+        <Link href="/admin/produits" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-brand">
           <ChevronLeft className="size-4" aria-hidden /> Produits 3D
         </Link>
-        <h1 className="mt-1 text-2xl font-extrabold text-chart-blue">Nouveau produit</h1>
+        <h1 className="mt-1 text-2xl font-extrabold text-brand">Nouveau produit</h1>
         <p className="text-sm text-muted-foreground">Le produit est créé en brouillon. Vous enverrez ensuite son modèle 3D.</p>
       </div>
       <ProductGeneralForm action={createProduct} categories={categories} submitLabel="Créer et continuer" />

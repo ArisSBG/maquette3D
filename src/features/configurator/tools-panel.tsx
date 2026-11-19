@@ -68,7 +68,7 @@ export function AddPanel() {
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf" className="sr-only" onChange={onFile} tabIndex={-1} />
       <p className="text-xs text-muted-foreground">PNG, JPG ou SVG, 15 Mo maximum. Un PNG à fond transparent donne le meilleur rendu.</p>
       {error ? (
-        <p role="alert" className="rounded-md bg-chart-red/10 px-3 py-2 text-sm font-medium text-chart-red-700">
+        <p role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm font-medium text-danger-700">
           {error}
         </p>
       ) : null}
@@ -103,7 +103,7 @@ export function LayersList() {
             aria-pressed={l.id === selectedId}
             className={cn(
               "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm transition-colors",
-              l.id === selectedId ? "border-chart-yellow bg-chart-yellow-100/60" : "border-transparent hover:bg-muted",
+              l.id === selectedId ? "border-select bg-select-100/60" : "border-transparent hover:bg-muted",
             )}
           >
             <LayerThumb layer={l} />
@@ -160,7 +160,7 @@ export function LayerProperties() {
             max={100}
             value={Math.round(layer.opacity * 100)}
             onChange={(e) => s.updateLayer(layer.id, { opacity: Number(e.target.value) / 100 })}
-            className="h-10 w-full accent-chart-blue"
+            className="h-10 w-full accent-brand"
           />
         </div>
       </div>
@@ -181,7 +181,7 @@ export function LayerProperties() {
         <IconButton label="Dupliquer" onClick={() => s.duplicateLayer(layer.id)}>
           <Copy />
         </IconButton>
-        <IconButton label="Supprimer" onClick={() => s.removeLayer(layer.id)} className="ml-auto text-chart-red hover:bg-chart-red/10 hover:text-chart-red">
+        <IconButton label="Supprimer" onClick={() => s.removeLayer(layer.id)} className="ml-auto text-danger hover:bg-danger/10 hover:text-danger">
           <Trash2 />
         </IconButton>
       </div>
@@ -204,8 +204,8 @@ function ImageProps({ layer }: { layer: ImageLayer }) {
         className={cn(
           "flex items-start gap-2 rounded-md px-3 py-2 text-sm",
           level === "ok" && "bg-emerald-50 text-emerald-800",
-          level === "warning" && "bg-chart-yellow-100 text-amber-900",
-          level === "error" && "bg-chart-red/10 text-chart-red-700",
+          level === "warning" && "bg-select-100 text-amber-900",
+          level === "error" && "bg-danger/10 text-danger-700",
         )}
       >
         {level !== "ok" ? <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
@@ -221,7 +221,7 @@ function ImageProps({ layer }: { layer: ImageLayer }) {
   );
 }
 
-const INKS = ["#002B6A", "#FFFFFF", "#111111", "#E20023", "#F9C918", "#1E7F4F", "#7A7A7A"];
+const INKS = ["#1D1A39", "#FFFFFF", "#111111", "#6C47FF", "#E5484D", "#F5B700", "#1E7F4F", "#7A7A7A"];
 
 function TextProps({ layer }: { layer: TextLayer }) {
   const store = useConfiguratorStore();
@@ -285,14 +285,14 @@ function TextProps({ layer }: { layer: TextLayer }) {
               aria-label={c}
               aria-pressed={layer.color.toUpperCase() === c}
               onClick={() => update({ color: c })}
-              className={cn("size-8 rounded-full border border-black/15", layer.color.toUpperCase() === c && "ring-2 ring-chart-blue ring-offset-2")}
+              className={cn("size-8 rounded-full border border-black/15", layer.color.toUpperCase() === c && "ring-2 ring-brand ring-offset-2")}
               style={{ backgroundColor: c }}
             />
           ))}
-          <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border border-dashed border-chart-blue/40" title="Autre couleur">
+          <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border border-dashed border-brand/40" title="Autre couleur">
             <span className="sr-only">Autre couleur</span>
             <input type="color" value={layer.color} onChange={(e) => update({ color: e.target.value.toUpperCase() })} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-            <span aria-hidden className="grid size-full place-items-center text-xs font-bold text-chart-blue">+</span>
+            <span aria-hidden className="grid size-full place-items-center text-xs font-bold text-brand">+</span>
           </label>
         </div>
       </fieldset>
@@ -343,7 +343,7 @@ function IconButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={cn("size-9 border border-transparent", pressed && "border-chart-blue/30 bg-chart-blue-50 text-chart-blue", className)}
+      className={cn("size-9 border border-transparent", pressed && "border-brand/30 bg-brand-50 text-brand", className)}
     >
       {children}
     </Button>

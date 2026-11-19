@@ -6,17 +6,19 @@
  * Un seul canvas WebGL : l'aperçu 3D reste monté quand il est masqué.
  */
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Box, Grid2x2Check, Layers3, Loader2, Magnet, Redo2, RotateCcw, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Box, Layers3, Loader2, Magnet, RotateCcw, Shirt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { detectQuality, isWebGLAvailable, type QualityProfile } from "@/components/three/webgl";
 import { contrastInk } from "@/lib/color";
 import { registerFontFamilies } from "@/lib/compositor/render-zone";
 import { cn } from "@/lib/utils";
-import { ConfiguratorProvider, useConfigurator, useConfiguratorStore, useHistory } from "./context";
+import { ConfiguratorProvider, useConfigurator, useConfiguratorStore } from "./context";
 import { FONT_CSS_FAMILIES } from "./fonts";
 import { ColorPicker, OptionsPicker, QuantityAndPrice } from "./product-panel";
-import { AddPanel, LayerProperties, LayersList } from "./tools-panel";
+import { EditorToolbar } from "./editor-toolbar";
+import { LibraryPanel, type LibraryPanelHandle } from "./library-panel";
+import { LayerProperties, LayersList } from "./tools-panel";
 import type { MockupConfig } from "@/lib/schemas/mockup-config";
 import { loadSavedImages } from "./persist";
 import { SaveSharePanel } from "./save-share-panel";
@@ -76,67 +78,84 @@ function SavedImagesLoader({ saved }: { saved: SavedMockupData }) {
 
 type View = "2d" | "3d";
 
+/**
+ * Disposition façon studio de maquettes :
+ * - à gauche : import d'images + bibliothèque, puis réglages de l'élément sélectionné ;
+ * - au centre : le patron sur le plan de travail, barre d'outils flottante en bas ;
+ * - à droite : « Sauvegarder », aperçu 3D synchronisé, couleur, options et prix.
+ * Sur mobile : bascule « Patron / 3D », puis les panneaux les uns sous les autres.
+ */
 function Workspace({ product }: { product: ConfiguratorProduct }) {
   const [view, setView] = useState<View>("2d");
-  const selectedId = useConfigurator((s) => s.selectedId);
+  // Élément sélectionné encore présent (après « Annuler », il peut avoir disparu).
+  const selectedId = useConfigurator((s) => (s.selectedId && Object.values(s.config.zones).some((d) => d.layers.some((l) => l.id === s.selectedId)) ? s.selectedId : null));
+  const library = useRef<LibraryPanelHandle>(null);
+  const multiZone = product.zones.length > 1;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)_minmax(300px,380px)] lg:items-start lg:gap-5">
-      {/* Mobile : bascule gabarit / 3D */}
+    <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)_340px] lg:items-start lg:gap-5">
+      {/* Mobile : bascule patron / 3D */}
       <div className="flex items-center justify-between gap-2 lg:hidden">
         <ViewSwitch view={view} onChange={setView} />
-        <HistoryButtons />
       </div>
 
-      {/* Gabarit 2D (« tapis de coupe ») */}
+      {/* Plan de travail */}
       <section
-        aria-label="Gabarit de la zone"
-        className={cn("relative h-[min(62vh,560px)] rounded-2xl bg-[#eef1f6] lg:col-start-2 lg:row-start-1 lg:block lg:h-[640px]", view === "3d" && "max-lg:hidden")}
+        aria-label="Patron du produit"
+        className={cn(
+          "relative h-[min(64vh,600px)] overflow-hidden rounded-3xl bg-muted lg:col-start-2 lg:row-start-1 lg:block lg:h-[calc(100dvh-170px)] lg:min-h-[560px]",
+          view === "3d" && "max-lg:hidden",
+        )}
       >
-        <div className="absolute top-3 right-3 left-3 z-10 flex items-center justify-between gap-2">
-          <ZoneTitle />
-          <div className="flex items-center gap-1">
+        <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-start justify-between gap-2">
+          <div className="pointer-events-auto">{multiZone ? <ZoneTabs /> : <ZoneTitle />}</div>
+          <div className="pointer-events-auto">
             <SnapToggle />
-            <div className="hidden lg:block">
-              <HistoryButtons />
-            </div>
           </div>
         </div>
-        <ZoneEditor2D className="absolute inset-0 pt-12" />
+        <ZoneEditor2D className="absolute inset-0" onReplaceImage={(id) => library.current?.replace(id)} />
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
+          <EditorToolbar className="pointer-events-auto max-w-full overflow-x-auto" />
+        </div>
       </section>
 
-      {/* Aperçu 3D synchronisé + réglages produit (desktop). Sur mobile, la 3D reste montée mais masquée
-          en mode gabarit : un seul contexte WebGL, jamais recréé. */}
+      {/* Colonne de droite (mobile : aperçu 3D à la place du patron, la 3D reste montée : un seul contexte WebGL) */}
       <div className="space-y-4 lg:col-start-3 lg:row-start-1">
+        <div className="hidden lg:block">
+          <SaveSharePanel product={product} />
+        </div>
         <div className={cn(view === "2d" && "max-lg:pointer-events-none max-lg:fixed max-lg:-left-[9999px] max-lg:w-[320px]")}>
           <Preview3D product={product} />
         </div>
-        <div className="hidden space-y-5 rounded-2xl border bg-card p-4 lg:block">
+        <div className="hidden space-y-5 rounded-3xl border bg-card p-4 lg:block">
           <ColorPicker product={product} />
           <OptionsPicker product={product} />
           <QuantityAndPrice product={product} />
-          <SaveSharePanel product={product} />
         </div>
       </div>
 
-      {/* Outils */}
-      <aside className="space-y-5 lg:col-start-1 lg:row-start-1" aria-label="Outils de personnalisation">
-        <ZoneTabs />
-        <Section title="Ajouter">
-          <AddPanel />
-        </Section>
-        <Section title="Éléments de la zone" icon={<Layers3 className="size-4" aria-hidden />}>
-          <LayersList />
-        </Section>
+      {/* Colonne de gauche */}
+      <aside className="space-y-4 lg:col-start-1 lg:row-start-1" aria-label="Images et réglages">
+        <div className="rounded-3xl border bg-card p-4">
+          <LibraryPanel ref={library} />
+        </div>
         {selectedId ? (
-          <Section title="Élément sélectionné">
-            <LayerProperties />
-          </Section>
-        ) : null}
+          <div className="rounded-3xl border bg-card p-4">
+            <Section title="Élément sélectionné">
+              <LayerProperties />
+            </Section>
+          </div>
+        ) : (
+          <div className="rounded-3xl border bg-card p-4">
+            <Section title="Éléments" icon={<Layers3 className="size-4" aria-hidden />}>
+              <LayersList />
+            </Section>
+          </div>
+        )}
       </aside>
 
-      {/* Produit (mobile) */}
-      <div className="space-y-5 rounded-2xl border bg-card p-4 lg:hidden">
+      {/* Produit et sauvegarde (mobile) */}
+      <div className="space-y-5 rounded-3xl border bg-card p-4 lg:hidden">
         <ColorPicker product={product} />
         <OptionsPicker product={product} />
         <QuantityAndPrice product={product} />
@@ -149,7 +168,7 @@ function Workspace({ product }: { product: ConfiguratorProduct }) {
 function Section({ title, icon, children }: { title: string; icon?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h2 className="flex items-center gap-2 text-sm font-bold text-chart-blue">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-brand">
         {icon}
         {title}
       </h2>
@@ -166,7 +185,7 @@ function ZoneTabs() {
   const store = useConfiguratorStore();
   if (zones.length === 0) return null;
   return (
-    <div role="tablist" aria-label="Zones d'impression" className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1">
+    <div role="tablist" aria-label="Zones à personnaliser" className="flex gap-1 overflow-x-auto rounded-xl border bg-white p-1 shadow-sm">
       {zones.map((z) => (
         <button
           key={z.slug}
@@ -176,11 +195,11 @@ function ZoneTabs() {
           onClick={() => store.getState().setActiveZone(z.slug)}
           className={cn(
             "flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors",
-            z.slug === active ? "bg-white text-chart-blue shadow-sm" : "text-muted-foreground hover:text-foreground",
+            z.slug === active ? "bg-brand-50 text-brand" : "text-muted-foreground hover:text-foreground",
           )}
         >
           {z.name}
-          {counts[z.slug] ? <span className="tabular grid size-5 place-items-center rounded-full bg-chart-yellow text-[11px] font-bold text-chart-blue-900">{counts[z.slug]}</span> : null}
+          {counts[z.slug] ? <span className="tabular grid size-5 place-items-center rounded-full bg-select text-[11px] font-bold text-brand-900">{counts[z.slug]}</span> : null}
         </button>
       ))}
     </div>
@@ -191,26 +210,12 @@ function ZoneTitle() {
   const zone = useConfigurator((s) => s.zones.find((z) => z.slug === s.activeZone));
   if (!zone) return <span />;
   return (
-    <p className="rounded-full bg-white/90 px-3 py-1 text-sm font-semibold text-chart-blue shadow-sm">
+    <p className="rounded-xl border bg-white px-3 py-2 text-sm font-semibold text-brand-900 shadow-sm">
       {zone.name}{" "}
       <span className="tabular font-medium text-muted-foreground">
         {zone.widthMm} × {zone.heightMm} mm
       </span>
     </p>
-  );
-}
-
-function HistoryButtons() {
-  const h = useHistory();
-  return (
-    <div className="flex items-center gap-1">
-      <Button type="button" variant="outline" size="icon" className="size-9 bg-white" aria-label="Annuler" title="Annuler (Ctrl+Z)" disabled={!h.canUndo} onClick={h.undo}>
-        <Undo2 aria-hidden />
-      </Button>
-      <Button type="button" variant="outline" size="icon" className="size-9 bg-white" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" disabled={!h.canRedo} onClick={h.redo}>
-        <Redo2 aria-hidden />
-      </Button>
-    </div>
   );
 }
 
@@ -222,7 +227,7 @@ function SnapToggle() {
       type="button"
       variant="outline"
       size="icon"
-      className={cn("size-9 bg-white", snap && "border-chart-yellow bg-chart-yellow-100")}
+      className={cn("size-10 rounded-xl bg-white", snap && "border-select bg-select-100 text-select")}
       aria-pressed={snap}
       aria-label="Magnétisme de centrage"
       title="Magnétisme de centrage"
@@ -238,7 +243,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
     <div role="tablist" aria-label="Affichage" className="inline-flex rounded-xl bg-muted p-1">
       {(
         [
-          ["2d", "Gabarit", Grid2x2Check],
+          ["2d", "Patron", Shirt],
           ["3d", "Aperçu 3D", Box],
         ] as const
       ).map(([v, label, Icon]) => (
@@ -248,7 +253,7 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
           type="button"
           aria-selected={view === v}
           onClick={() => onChange(v)}
-          className={cn("flex min-h-10 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold", view === v ? "bg-white text-chart-blue shadow-sm" : "text-muted-foreground")}
+          className={cn("flex min-h-10 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold", view === v ? "bg-white text-brand shadow-sm" : "text-muted-foreground")}
         >
           <Icon className="size-4" aria-hidden />
           {label}
@@ -277,15 +282,15 @@ function Preview3D({ product }: { product: ConfiguratorProduct }) {
 
   if (!product.modelUrl || support.status === "unsupported") {
     return (
-      <div className="grid aspect-square place-items-center rounded-2xl bg-gradient-to-br from-chart-blue-50 to-white p-6 text-center text-sm text-muted-foreground" data-viewer-state="fallback">
-        L&apos;aperçu 3D n&apos;est pas disponible sur cet appareil. Le gabarit et la demande de devis restent utilisables.
+      <div className="grid aspect-square place-items-center rounded-2xl bg-gradient-to-br from-brand-50 to-white p-6 text-center text-sm text-muted-foreground" data-viewer-state="fallback">
+        L&apos;aperçu 3D n&apos;est pas disponible sur cet appareil. Le patron reste utilisable : vous pouvez placer vos visuels et enregistrer la maquette.
       </div>
     );
   }
 
   return (
     <div
-      className="relative aspect-square overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_50%_35%,#ffffff_0%,#eef2f8_55%,#dfe6f1_100%)] lg:aspect-[4/5]"
+      className="relative aspect-square overflow-hidden rounded-3xl border bg-[radial-gradient(ellipse_at_50%_30%,#f7f7f9_0%,#e4e5ea_70%,#d6d8de_100%)]"
       data-viewer-state={support.status === "ok" ? (ready ? "ready" : "loading") : support.status}
     >
       {support.status === "ok" ? (
@@ -303,7 +308,7 @@ function Preview3D({ product }: { product: ConfiguratorProduct }) {
       {support.status === "lost" ? (
         <div className="absolute inset-0 grid place-items-center bg-white/85 p-6 text-center">
           <div className="space-y-3">
-            <p className="font-bold text-chart-blue">L&apos;aperçu 3D s&apos;est interrompu.</p>
+            <p className="font-bold text-brand">L&apos;aperçu 3D s&apos;est interrompu.</p>
             <p className="text-sm text-muted-foreground">Votre maquette est conservée.</p>
             <Button
               onClick={() => {
@@ -319,14 +324,17 @@ function Preview3D({ product }: { product: ConfiguratorProduct }) {
       ) : null}
       {support.status !== "lost" && !ready ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status">
-          <span className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-chart-blue shadow-sm">
+          <span className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-semibold text-brand shadow-sm">
             <Loader2 className="size-4 animate-spin" aria-hidden /> Chargement du modèle 3D…
           </span>
         </div>
       ) : null}
+      <span className="pointer-events-none absolute top-3 right-3 rounded-lg bg-white/80 px-2 py-1 text-xs font-bold text-brand-900" aria-hidden>
+        3D
+      </span>
       {ready ? (
         <p className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/85 px-3 py-1 text-xs font-medium whitespace-nowrap text-muted-foreground">
-          Tournez le produit · glissez un logo pour le déplacer
+          Faites glisser pour tourner
         </p>
       ) : null}
     </div>

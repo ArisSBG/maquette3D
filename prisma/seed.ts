@@ -57,8 +57,8 @@ const PRODUCTS: DemoProduct[] = [
     basePrice: 3500,
     minQuantity: 10,
     zones: [
-      { slug: "front", name: "Devant", meshName: "print_zone_front", method: "UV", widthMm: 280, heightMm: 350, bleedMm: 0, safeMarginMm: 10, surcharge: 0, sortOrder: 1 },
-      { slug: "back", name: "Dos", meshName: "print_zone_back", method: "UV", widthMm: 300, heightMm: 400, bleedMm: 0, safeMarginMm: 10, surcharge: 1500, sortOrder: 2 },
+      // Patron complet du t-shirt (devant, dos, manches dépliés à plat), à l'échelle : 1 unité UV = 1 600 mm.
+      { slug: "patron", name: "Patron", meshName: "body", method: "UV", widthMm: 1600, heightMm: 1600, bleedMm: 0, safeMarginMm: 0, surcharge: 0, sortOrder: 1 },
     ],
     colors: [
       { name: "Blanc", hex: "#FFFFFF", isDefault: true, material: { roughness: 0.92, sheen: 0.4 } },
@@ -180,6 +180,8 @@ async function seedCatalogue() {
       },
     });
 
+    // Les zones qui ne font plus partie de la démo sont retirées.
+    await db.printZone.deleteMany({ where: { productId: product.id, slug: { notIn: p.zones.map((z) => z.slug) } } });
     for (const z of p.zones) {
       await db.printZone.upsert({
         where: { productId_slug: { productId: product.id, slug: z.slug } },

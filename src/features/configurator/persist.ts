@@ -6,7 +6,7 @@
 import type { MockupConfig } from "@/lib/schemas/mockup-config";
 import { createZip } from "@/lib/zip";
 import { getCapture, type CaptureAngle } from "./capture";
-import { imageRegistry, type ConfiguratorStore } from "./store";
+import { imageRegistry, type ConfiguratorStore, type RegisteredImage } from "./store";
 
 export class PersistError extends Error {}
 
@@ -27,6 +27,11 @@ async function uploadPendingImages(store: ConfiguratorStore, onProgress?: (label
 
   for (const [i, layer] of pending.entries()) {
     const entry = imageRegistry.get(layer.id);
+    // Même image posée plusieurs fois : elle n'est envoyée qu'une fois.
+    if (entry?.uploadId) {
+      setUploadId(store, layer.id, entry.uploadId);
+      continue;
+    }
     if (!entry?.upload) throw new PersistError("Un logo n'est plus disponible : supprimez-le et ajoutez-le à nouveau.");
     onProgress?.(`Envoi des logos (${i + 1}/${pending.length})…`);
     const body = new FormData();
@@ -36,12 +41,17 @@ async function uploadPendingImages(store: ConfiguratorStore, onProgress?: (label
     if (!res.ok) throw new PersistError(await readError(res, "L'envoi d'un logo a échoué."));
     const { uploadId } = (await res.json()) as { uploadId: string };
     entry.upload = undefined;
-    // L'identifiant d'upload n'est pas une modification de l'utilisateur : hors historique.
-    const temporal = store.temporal.getState();
-    temporal.pause();
-    store.getState().updateLayer(layer.id, { uploadId });
-    temporal.resume();
+    entry.uploadId = uploadId;
+    setUploadId(store, layer.id, uploadId);
   }
+}
+
+/** L'identifiant d'upload n'est pas une modification de l'utilisateur : hors historique. */
+function setUploadId(store: ConfiguratorStore, layerId: string, uploadId: string) {
+  const temporal = store.temporal.getState();
+  temporal.pause();
+  store.getState().updateLayer(layerId, { uploadId });
+  temporal.resume();
 }
 
 export interface SaveOutcome {
@@ -81,20 +91,27 @@ function rememberMockup(m: SaveOutcome) {
 /** Charge les logos d'une maquette enregistrée (URLs signées) dans le registre d'images. */
 export async function loadSavedImages(store: ConfiguratorStore, config: MockupConfig, uploads: Record<string, string>) {
   const layers = Object.values(config.zones).flatMap((d) => d.layers);
+  const loaded = new Map<string, RegisteredImage>();
   await Promise.all(
-    layers.map(async (layer) => {
-      if (layer.kind !== "image" || !layer.uploadId) return;
-      const url = uploads[layer.uploadId];
-      if (!url) return;
+    Object.entries(uploads).map(async ([uploadId, url]) => {
       try {
         const blob = await (await fetch(url)).blob();
         const image = await createImageBitmap(blob);
-        imageRegistry.set(layer.id, { image, url: URL.createObjectURL(blob) });
+        const entry: RegisteredImage = { image, url: URL.createObjectURL(blob), uploadId };
+        loaded.set(uploadId, entry);
+        const layer = layers.find((l) => l.kind === "image" && l.uploadId === uploadId);
+        store.getState().addToLibrary(
+          { key: uploadId, name: layer?.kind === "image" ? layer.name : "logo", url: entry.url, pxW: image.width, pxH: image.height },
+          entry,
+        );
       } catch {
-        /* logo illisible : le calque reste vide, la maquette s'affiche quand même */
+        /* logo illisible : l'élément reste vide, la maquette s'affiche quand même */
       }
     }),
   );
+  for (const layer of layers) {
+    if (layer.kind === "image" && layer.uploadId && loaded.has(layer.uploadId)) imageRegistry.set(layer.id, loaded.get(layer.uploadId)!);
+  }
   store.getState().bumpImages();
 }
 

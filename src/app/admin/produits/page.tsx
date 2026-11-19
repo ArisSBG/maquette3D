@@ -34,7 +34,7 @@ export default async function ProductsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold text-chart-blue">Produits 3D</h1>
+          <h1 className="text-2xl font-extrabold text-brand">Produits 3D</h1>
           <p className="text-sm text-muted-foreground">Modèles, zones d&apos;impression, couleurs et prix des produits personnalisables.</p>
         </div>
         <Button asChild>
@@ -68,7 +68,7 @@ export default async function ProductsPage() {
                 return (
                   <tr key={p.id} className="hover:bg-muted/40">
                     <td className="px-4 py-3">
-                      <Link href={`/admin/produits/${p.id}`} className="font-bold text-chart-blue hover:underline">
+                      <Link href={`/admin/produits/${p.id}`} className="font-bold text-brand hover:underline">
                         {p.name}
                       </Link>
                       <p className="text-xs text-muted-foreground">{p.category.name}</p>
@@ -76,7 +76,7 @@ export default async function ProductsPage() {
                     <td className="hidden px-4 py-3 md:table-cell">
                       {p.modelAsset ? (
                         <span className="tabular flex items-center gap-1.5">
-                          {blocking ? <TriangleAlert className="size-4 text-chart-red" aria-label="Alertes bloquantes" /> : <Box className="size-4 text-chart-blue/60" aria-hidden />}
+                          {blocking ? <TriangleAlert className="size-4 text-danger" aria-label="Alertes bloquantes" /> : <Box className="size-4 text-brand/60" aria-hidden />}
                           {new Intl.NumberFormat("fr-FR").format(p.modelAsset.triangles ?? 0)} tri. · {Math.round(p.modelAsset.bytes / 1024)} Ko
                         </span>
                       ) : (

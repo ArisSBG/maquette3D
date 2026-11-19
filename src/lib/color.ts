@@ -19,9 +19,9 @@ export function contrastRatio(a: string, b: string): number {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
-/** Encre par défaut lisible sur le support : bleu CHART sur fond clair, blanc sur fond foncé. */
+/** Encre par défaut lisible sur le support : encre bleu nuit sur fond clair, blanc sur fond foncé. */
 export function contrastInk(supportHex: string): string {
-  return contrastRatio("#002B6A", supportHex) >= contrastRatio("#FFFFFF", supportHex) ? "#002B6A" : "#FFFFFF";
+  return contrastRatio("#1D1A39", supportHex) >= contrastRatio("#FFFFFF", supportHex) ? "#1D1A39" : "#FFFFFF";
 }
 
 export function isLight(hex: string): boolean {

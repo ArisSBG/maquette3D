@@ -19,9 +19,9 @@ export interface ZoneRow extends PrintZoneInput {
  * Zones d'impression d'un produit : chaque zone relie un mesh du modèle à un format réel en mm.
  * Le configurateur client affiche ce format comme gabarit et plaque le visuel sur le mesh.
  */
-export function ZonesEditor({ productId, zones, meshes }: { productId: string; zones: ZoneRow[]; meshes: { all: string[]; printZones: PrintZoneMesh[] } }) {
+export function ZonesEditor({ productId, zones, meshes }: { productId: string; zones: ZoneRow[]; meshes: { all: string[]; surfaces: PrintZoneMesh[] } }) {
   const used = new Set(zones.map((z) => z.meshName));
-  const available = meshes.printZones.filter((m) => !used.has(m.meshName) && m.uvInUnitRange);
+  const available = meshes.surfaces.filter((m) => !used.has(m.meshName) && m.uvInUnitRange);
   const [adding, setAdding] = useState(false);
 
   return (
@@ -71,7 +71,7 @@ function ZoneForm({
 }: {
   productId: string;
   zone: Partial<ZoneRow> & PrintZoneInput;
-  meshes: { all: string[]; printZones: PrintZoneMesh[] };
+  meshes: { all: string[]; surfaces: PrintZoneMesh[] };
   onDone?: () => void;
 }) {
   const [values, setValues] = useState(zone);
@@ -85,7 +85,7 @@ function ZoneForm({
     setValues((s) => ({ ...s, [k]: v }));
   };
 
-  const meshInfo = meshes.printZones.find((m) => m.meshName === values.meshName);
+  const meshInfo = meshes.surfaces.find((m) => m.meshName === values.meshName);
   const ratioMesh = meshInfo?.printMm ? meshInfo.printMm[0] / meshInfo.printMm[1] : null;
   const ratioZone = values.widthMm / values.heightMm;
   const ratioOff = ratioMesh && Math.abs(ratioZone / ratioMesh - 1) > 0.03;
@@ -113,7 +113,7 @@ function ZoneForm({
       aria-label={`Zone ${values.name || "nouvelle"}`}
     >
       {zone.needsReview ? (
-        <p className="mb-3 flex items-center gap-2 rounded-md bg-chart-yellow-100 px-3 py-2 text-sm text-amber-900">
+        <p className="mb-3 flex items-center gap-2 rounded-md bg-select-100 px-3 py-2 text-sm text-amber-900">
           <TriangleAlert className="size-4 shrink-0" aria-hidden /> Zone créée automatiquement : vérifiez le nom et les dimensions, puis enregistrez.
         </p>
       ) : null}
@@ -129,7 +129,7 @@ function ZoneForm({
             id={`${idp}-mesh`}
             value={values.meshName}
             onChange={(e) => {
-              const m = meshes.printZones.find((x) => x.meshName === e.target.value);
+              const m = meshes.surfaces.find((x) => x.meshName === e.target.value);
               setSaved(false);
               setValues((s) => ({
                 ...s,
@@ -194,7 +194,7 @@ function ZoneForm({
           <Button
             type="button"
             variant="ghost"
-            className="ml-auto text-chart-red hover:bg-chart-red/10 hover:text-chart-red"
+            className="ml-auto text-danger hover:bg-danger/10 hover:text-danger"
             disabled={pending}
             onClick={() => {
               if (window.confirm(`Supprimer la zone « ${values.name} » ? Les maquettes existantes ne pourront plus l'afficher.`)) start(async () => {
@@ -212,7 +212,7 @@ function ZoneForm({
           </span>
         ) : null}
         {message ? (
-          <span className="text-sm font-medium text-chart-red-700" role="alert">
+          <span className="text-sm font-medium text-danger-700" role="alert">
             {message}
           </span>
         ) : null}

@@ -24,6 +24,27 @@ export interface ConfiguratorInit {
   config?: MockupConfig | null;
 }
 
+/** Patron UV d'une zone, calculé à partir du modèle 3D (en mm, repère de la zone). */
+export interface UvLayout {
+  /** Triangles du patron : x0,y0,x1,y1,x2,y2 … en mm */
+  triangles: Float32Array;
+  /** Bords des pièces : x0,y0,x1,y1 … en mm */
+  edges: Float32Array;
+  /** Pièces (îlots), de la plus grande à la plus petite */
+  islands: { x: number; y: number; w: number; h: number }[];
+}
+
+/** Image importée pendant la session, réutilisable (bibliothèque du panneau de gauche). */
+export interface LibraryItem {
+  key: string;
+  name: string;
+  url: string;
+  pxW: number;
+  pxH: number;
+}
+
+export type EditorTool = "select" | "hand";
+
 export interface SavedMockup {
   token: string;
   reference: string;
@@ -44,6 +65,13 @@ interface ConfiguratorState {
   savedConfig: MockupConfig | null;
   /** Incrémenté quand une image finit de se décoder : force le redessin des textures */
   imagesVersion: number;
+  uvLayouts: Record<string, UvLayout>;
+  library: LibraryItem[];
+  tool: EditorTool;
+  /** Zoom du gabarit (1 = zone entière visible) et décalage en px */
+  view: { zoom: number; panX: number; panY: number };
+  /** Aperçu : masque repères et sélection */
+  preview: boolean;
 
   setActiveZone: (slug: string) => void;
   select: (id: string | null) => void;
@@ -61,6 +89,13 @@ interface ConfiguratorState {
   centerLayer: (id: string, axis: "x" | "y" | "both") => void;
   bumpImages: () => void;
   markSaved: (mockup: SavedMockup, config: MockupConfig) => void;
+  setUvLayout: (slug: string, layout: UvLayout) => void;
+  addToLibrary: (item: LibraryItem, image: RegisteredImage) => void;
+  /** Pose une image de la bibliothèque sur la zone active */
+  placeFromLibrary: (key: string) => void;
+  setTool: (tool: EditorTool) => void;
+  setView: (view: Partial<{ zoom: number; panX: number; panY: number }>) => void;
+  togglePreview: () => void;
 }
 
 /** Images décodées par id de calque (hors historique). */
@@ -70,11 +105,28 @@ export interface RegisteredImage {
   url: string;
   /** Fichier à envoyer au serveur tant qu'il n'a pas d'uploadId */
   upload?: Blob;
+  /** Identifiant serveur une fois envoyé (partagé par tous les calques qui utilisent cette image) */
+  uploadId?: string;
 }
+/** Images de la bibliothèque par clé (un même objet peut servir à plusieurs calques). */
+export const libraryImages = new Map<string, RegisteredImage>();
 export const imageRegistry = new Map<string, RegisteredImage>();
 
 let counter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+/**
+ * Où poser un nouvel élément : sur la plus grande pièce du patron (devant d'un t-shirt…),
+ * sinon au centre de la zone utile (hors marge de sécurité).
+ */
+function placementBox(state: ConfiguratorState, zone: PrintZoneSpec) {
+  const island = state.uvLayouts[zone.slug]?.islands[0];
+  // Une seule pièce qui couvre presque toute la zone (carte, bande de mug) : on garde la zone utile.
+  if (island && island.w * island.h < zone.widthMm * zone.heightMm * 0.8) {
+    return { cx: island.x + island.w / 2, cy: island.y + island.h * 0.4, w: island.w * 0.75, h: island.h * 0.75 };
+  }
+  return { cx: zone.widthMm / 2, cy: zone.heightMm / 2, w: zone.widthMm - 2 * zone.safeMarginMm, h: zone.heightMm - 2 * zone.safeMarginMm };
+}
 
 function zoneOf(state: ConfiguratorState, slug = state.activeZone): PrintZoneSpec | undefined {
   return state.zones.find((z) => z.slug === slug);
@@ -108,6 +160,11 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         mockup: init.mockup ?? null,
         savedConfig: init.mockup && init.config ? init.config : null,
         imagesVersion: 0,
+        uvLayouts: {},
+        library: [],
+        tool: "select",
+        view: { zoom: 1, panX: 0, panY: 0 },
+        preview: false,
 
         setActiveZone: (slug) => set({ activeZone: slug, selectedId: null }),
         select: (id) => set({ selectedId: id }),
@@ -117,13 +174,32 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         toggleSnap: () => set((s) => ({ snap: !s.snap })),
         bumpImages: () => set((s) => ({ imagesVersion: s.imagesVersion + 1 })),
         markSaved: (mockup, config) => set({ mockup, savedConfig: config }),
+        setUvLayout: (slug, layout) => set((s) => ({ uvLayouts: { ...s.uvLayouts, [slug]: layout } })),
+        addToLibrary: (item, image) => {
+          libraryImages.set(item.key, image);
+          set((s) => ({ library: [item, ...s.library.filter((x) => x.key !== item.key)] }));
+        },
+        placeFromLibrary: (key) => {
+          const item = get().library.find((x) => x.key === key);
+          const image = libraryImages.get(key);
+          if (!item || !image) return;
+          const id = newId("i");
+          imageRegistry.set(id, image);
+          get().addImageLayer({ id, name: item.name, pxW: item.pxW, pxH: item.pxH, ...(image.uploadId ? { uploadId: image.uploadId } : {}) });
+          get().bumpImages();
+        },
+        setTool: (tool) => set({ tool }),
+        setView: (view) => set((s) => ({ view: { ...s.view, ...view } })),
+        togglePreview: () => set((s) => ({ preview: !s.preview, selectedId: s.preview ? s.selectedId : null })),
+
 
         addImageLayer: (input) => {
           const zone = zoneOf(get());
           if (!zone) return;
-          // Taille initiale : 60 % de la plus petite dimension utile de la zone, proportions de l'image conservées.
-          const usableW = zone.widthMm - 2 * zone.safeMarginMm;
-          const usableH = zone.heightMm - 2 * zone.safeMarginMm;
+          // Taille initiale : 60 % de la zone utile, ou 45 % de la plus grande pièce du patron, proportions conservées.
+          const target = placementBox(get(), zone);
+          const usableW = target.w;
+          const usableH = target.h;
           const ratio = input.pxW / input.pxH;
           let wMm = usableW * 0.6;
           let hMm = wMm / ratio;
@@ -134,8 +210,8 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
           const layer: ImageLayer = {
             ...input,
             kind: "image",
-            xMm: zone.widthMm / 2,
-            yMm: zone.heightMm / 2,
+            xMm: round(target.cx),
+            yMm: round(target.cy),
             wMm: round(wMm),
             hMm: round(hMm),
             rotationDeg: 0,
@@ -148,18 +224,19 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         addTextLayer: (text = "Votre texte") => {
           const zone = zoneOf(get());
           if (!zone) return;
+          const target = placementBox(get(), zone);
           const layer: TextLayer = {
             id: newId("t"),
             kind: "text",
             text,
-            font: "Montserrat",
-            sizeMm: round(Math.max(4, Math.min(zone.heightMm * 0.12, 40))),
+            font: "Poppins",
+            sizeMm: round(Math.max(4, Math.min(target.h * 0.1, 60))),
             color: get().defaultInk,
             bold: true,
             italic: false,
             align: "center",
-            xMm: zone.widthMm / 2,
-            yMm: zone.heightMm / 2,
+            xMm: round(target.cx),
+            yMm: round(target.cy),
             rotationDeg: 0,
             opacity: 1,
           };

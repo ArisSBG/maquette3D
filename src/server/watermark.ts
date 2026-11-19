@@ -1,5 +1,6 @@
 import "server-only";
 import sharp, { type OverlayOptions } from "sharp";
+import { BRAND } from "@/lib/brand";
 import { db } from "@/server/db";
 import { getObject } from "@/server/storage";
 
@@ -26,13 +27,13 @@ export async function loadWatermarkSettings() {
 
 type Settings = Awaited<ReturnType<typeof loadWatermarkSettings>>;
 
-/** Motif texte « CHART » en diagonale (utilisé tant qu'aucun logo n'est configuré). */
+/** Motif texte (nom de l'application) en diagonale (utilisé tant qu'aucun logo n'est configuré). */
 function textTile(size: number, opacity: number): Buffer {
   const fontSize = Math.round(size * 0.16);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
-  <g transform="rotate(-30 ${size / 2} ${size / 2})" fill="#002B6A" fill-opacity="${opacity}" font-family="Montserrat, Arial, sans-serif" font-weight="800" font-size="${fontSize}" letter-spacing="${fontSize * 0.15}" text-anchor="middle">
-    <text x="${size / 2}" y="${size * 0.42}">CHART</text>
-    <text x="${size / 2}" y="${size * 0.42 + fontSize * 0.9}" font-size="${Math.round(fontSize * 0.42)}" font-weight="600" letter-spacing="2">MAQUETTE · APERÇU</text>
+  <g transform="rotate(-30 ${size / 2} ${size / 2})" fill="#1D1A39" fill-opacity="${opacity}" font-family="Poppins, Arial, sans-serif" font-weight="800" font-size="${fontSize}" letter-spacing="${fontSize * 0.15}" text-anchor="middle">
+    <text x="${size / 2}" y="${size * 0.42}">${BRAND.watermarkText}</text>
+    <text x="${size / 2}" y="${size * 0.42 + fontSize * 0.9}" font-size="${Math.round(fontSize * 0.42)}" font-weight="600" letter-spacing="2">APERÇU NON CONTRACTUEL</text>
   </g></svg>`;
   return Buffer.from(svg);
 }
@@ -60,7 +61,7 @@ export async function applyWatermark(input: Uint8Array, settings: Settings): Pro
     overlays.push({ input: await sharp(textTile(tile, settings.opacity * 0.55)).png().toBuffer(), tile: true, blend: "over" });
   }
   // Mention discrète en bas : la vue reste identifiable même recadrée.
-  const banner = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(height * 0.05)}"><rect width="100%" height="100%" fill="#002B6A" fill-opacity="0.85"/><text x="50%" y="66%" text-anchor="middle" fill="#FFFFFF" font-family="Montserrat, Arial, sans-serif" font-weight="700" font-size="${Math.round(height * 0.022)}">Aperçu CHART — non contractuel</text></svg>`;
+  const banner = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(height * 0.05)}"><rect width="100%" height="100%" fill="#1D1A39" fill-opacity="0.85"/><text x="50%" y="66%" text-anchor="middle" fill="#FFFFFF" font-family="Poppins, Arial, sans-serif" font-weight="700" font-size="${Math.round(height * 0.022)}">Aperçu ${BRAND.name} — non contractuel</text></svg>`;
   overlays.push({ input: Buffer.from(banner), gravity: "south" });
 
   return base.composite(overlays).png({ compressionLevel: 8 }).toBuffer();

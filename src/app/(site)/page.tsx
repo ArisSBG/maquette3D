@@ -26,9 +26,9 @@ async function getCatalogue() {
 
 const STEPS = [
   { icon: MousePointerClick, title: "Choisissez un produit", text: "T-shirt, mug, carte de visite, kakémono…" },
-  { icon: Upload, title: "Ajoutez votre logo", text: "PNG, JPG, SVG ou PDF, placé directement sur le modèle 3D." },
+  { icon: Upload, title: "Placez votre visuel", text: "PNG, JPG ou SVG, posé sur le patron du produit à l'échelle réelle." },
   { icon: Palette, title: "Couleurs et options", text: "Le prix indicatif se met à jour en direct." },
-  { icon: MessageCircle, title: "Devis ou WhatsApp", text: "Envoyez votre maquette avec sa référence MQ-." },
+  { icon: MessageCircle, title: "Téléchargez ou partagez", text: "Les 4 vues en images, ou le lien de la maquette avec sa référence." },
 ] as const;
 
 export default async function HomePage() {
@@ -36,32 +36,23 @@ export default async function HomePage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-chart-blue text-white">
-        <div className="crop-marks pointer-events-none absolute inset-0" aria-hidden />
-        <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:py-20 md:grid-cols-[1.2fr_1fr] md:items-center">
+      <section className="bg-muted">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:py-16 md:grid-cols-[1.1fr_1fr] md:items-center">
           <div className="space-y-6">
-            <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-wider text-chart-yellow uppercase">
-              <Box className="size-3.5" aria-hidden /> Maquettes 3D en ligne
-            </p>
-            <h1 className="text-3xl leading-tight font-extrabold text-balance sm:text-5xl">
-              Voyez votre logo sur le produit <span className="text-chart-yellow">avant</span> de l&apos;imprimer.
+            <h1 className="text-3xl leading-[1.15] font-semibold tracking-tight text-balance text-brand-900 sm:text-5xl">
+              Posez votre logo sur le patron, voyez-le aussitôt sur le produit en 3D.
             </h1>
-            <p className="max-w-xl text-base text-white/80 sm:text-lg">
-              Placez vos logos et textes sur nos produits en 3D, obtenez un prix indicatif en FCFA et envoyez votre
-              demande à l&apos;équipe CHART. Sans créer de compte.
+            <p className="max-w-xl text-base text-muted-foreground sm:text-lg">
+              T-shirts, mugs, cartes de visite… Importez votre visuel, placez-le à l&apos;échelle réelle, tournez le produit,
+              puis téléchargez vos vues ou partagez le lien. Sans créer de compte.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Button asChild variant="cta" size="lg">
+              <Button asChild size="lg">
                 <Link href="/#catalogue">
-                  Commencer <ArrowRight aria-hidden />
+                  Choisir un produit <ArrowRight aria-hidden />
                 </Link>
               </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
-              >
+              <Button asChild variant="outline" size="lg" className="bg-white">
                 <Link href="/#comment-ca-marche">Comment ça marche</Link>
               </Button>
             </div>
@@ -72,7 +63,7 @@ export default async function HomePage() {
 
       <section id="catalogue" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14">
         <div className="mb-8">
-          <h2 className="text-2xl font-extrabold text-chart-blue sm:text-3xl">Catalogue</h2>
+          <h2 className="text-2xl font-extrabold text-brand sm:text-3xl">Catalogue</h2>
           <p className="mt-1 text-muted-foreground">Choisissez le support à personnaliser.</p>
         </div>
 
@@ -90,21 +81,21 @@ export default async function HomePage() {
                     <li key={p.id}>
                       <Link
                         href={`/produit/${p.slug}`}
-                        className="group block overflow-hidden rounded-xl border bg-card transition hover:-translate-y-0.5 hover:border-chart-blue/30 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
+                        className="group block overflow-hidden rounded-xl border bg-card transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                       >
-                        <div className="relative grid aspect-square place-items-center bg-gradient-to-br from-chart-blue-50 to-white">
+                        <div className="relative grid aspect-square place-items-center bg-gradient-to-br from-brand-50 to-white">
                           <Box
-                            className="size-12 text-chart-blue/25 transition group-hover:scale-110 group-hover:text-chart-blue/40"
+                            className="size-12 text-brand/25 transition group-hover:scale-110 group-hover:text-brand/40"
                             aria-hidden
                           />
-                          <span className="absolute top-2 left-2 rounded-sm bg-white/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-chart-blue uppercase">
+                          <span className="absolute top-2 left-2 rounded-sm bg-white/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-brand uppercase">
                             3D
                           </span>
                         </div>
                         <div className="space-y-1 p-3">
                           <p className="line-clamp-1 font-bold">{p.name}</p>
                           <p className="text-xs text-muted-foreground">
-                            dès <span className="tabular font-bold text-chart-red">{formatFcfa(p.basePrice)}</span>
+                            dès <span className="tabular font-bold text-danger">{formatFcfa(p.basePrice)}</span>
                             {p.minQuantity > 1 ? ` · min. ${p.minQuantity}` : ""}
                           </p>
                         </div>
@@ -120,12 +111,12 @@ export default async function HomePage() {
 
       <section id="comment-ca-marche" className="scroll-mt-20 bg-muted/60">
         <div className="mx-auto max-w-6xl px-4 py-14">
-          <h2 className="mb-8 text-2xl font-extrabold text-chart-blue sm:text-3xl">Comment ça marche</h2>
+          <h2 className="mb-8 text-2xl font-extrabold text-brand sm:text-3xl">Comment ça marche</h2>
           <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((step, i) => (
               <li key={step.title} className="relative rounded-xl border bg-card p-5">
-                <span className="tabular absolute top-4 right-4 text-3xl font-extrabold text-chart-yellow/80">{i + 1}</span>
-                <step.icon className="mb-3 size-6 text-chart-blue" aria-hidden />
+                <span className="tabular absolute top-4 right-4 text-3xl font-extrabold text-select/80">{i + 1}</span>
+                <step.icon className="mb-3 size-6 text-brand" aria-hidden />
                 <p className="font-bold">{step.title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{step.text}</p>
               </li>
@@ -137,33 +128,43 @@ export default async function HomePage() {
   );
 }
 
-/** Visuel statique (SVG léger) : aucun WebGL sur l'accueil, pour rester rapide en 3G. */
+/**
+ * Visuel statique (SVG léger, aucun WebGL sur l'accueil) : les pièces du patron à plat,
+ * le logo posé sur le devant, et le produit fini à côté.
+ */
 function HeroVisual() {
   return (
-    <div className="relative mx-auto hidden w-full max-w-sm md:block" aria-hidden>
-      <svg viewBox="0 0 320 320" className="w-full drop-shadow-2xl">
-        <defs>
-          <linearGradient id="shirt" x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0" stopColor="#ffffff" />
-            <stop offset="1" stopColor="#dfe6f2" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M108 40 L60 64 L28 120 L66 140 L84 116 L84 290 L236 290 L236 116 L254 140 L292 120 L260 64 L212 40 C204 62 184 74 160 74 C136 74 116 62 108 40 Z"
-          fill="url(#shirt)"
-          stroke="rgba(255,255,255,.6)"
-          strokeWidth="2"
-        />
-        <rect x="118" y="120" width="84" height="84" rx="4" fill="none" stroke="#F9C918" strokeWidth="2" strokeDasharray="6 5" />
-        <text x="160" y="170" textAnchor="middle" fontWeight="800" fontSize="22" fill="#002B6A" letterSpacing="3">
-          CHART
-        </text>
-        <path
-          d="M110 112 v-10 M110 112 h-10 M210 112 v-10 M210 112 h10 M110 212 v10 M110 212 h-10 M210 212 v10 M210 212 h10"
-          stroke="#F9C918"
-          strokeWidth="2"
-        />
+    <div className="relative mx-auto w-full max-w-md" aria-hidden>
+      <svg viewBox="0 0 420 300" className="w-full">
+        <rect x="0" y="0" width="420" height="300" rx="20" fill="#fff" />
+        <g fill="#fff" stroke="#c9ccd6" strokeWidth="1.5">
+          <path d="M30 70 L62 52 Q85 70 108 52 L140 70 L132 100 L132 250 L38 250 L38 100 Z" />
+          <path d="M152 70 L184 52 Q207 62 230 52 L262 70 L254 100 L254 250 L160 250 L160 100 Z" />
+          <path d="M282 120 Q320 92 358 120 L366 170 L274 170 Z" />
+          <path d="M282 190 Q320 162 358 190 L366 240 L274 240 Z" />
+        </g>
+        <circle cx="85" cy="140" r="28" fill="#6c47ff" />
+        <text x="85" y="145" textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff">LOGO</text>
+        <rect x="53" y="108" width="64" height="64" fill="none" stroke="#2f7bff" strokeWidth="1.5" />
+        <g fill="#fff" stroke="#2f7bff" strokeWidth="1.5">
+          <circle cx="53" cy="108" r="3.5" /><circle cx="117" cy="108" r="3.5" /><circle cx="53" cy="172" r="3.5" /><circle cx="117" cy="172" r="3.5" />
+        </g>
       </svg>
+      <div className="absolute -right-3 -bottom-6 w-40 rounded-2xl border bg-white p-2 shadow-lg sm:w-48">
+        <svg viewBox="0 0 160 150" className="w-full">
+          <defs>
+            <linearGradient id="tee" x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="1" stopColor="#d9dce4" />
+            </linearGradient>
+          </defs>
+          <rect width="160" height="150" rx="12" fill="#f2f3f5" />
+          <path d="M54 22 L30 34 L16 62 L35 72 L44 60 L44 138 L116 138 L116 60 L125 72 L144 62 L130 34 L106 22 C102 33 92 39 80 39 C68 39 58 33 54 22 Z" fill="url(#tee)" stroke="#c9ccd6" />
+          <circle cx="80" cy="78" r="15" fill="#6c47ff" />
+          <text x="80" y="81" textAnchor="middle" fontSize="7" fontWeight="700" fill="#fff">LOGO</text>
+          <text x="146" y="18" textAnchor="end" fontSize="10" fontWeight="700" fill="#1d1a39">3D</text>
+        </svg>
+      </div>
     </div>
   );
 }

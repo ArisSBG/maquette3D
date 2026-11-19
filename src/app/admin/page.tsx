@@ -59,7 +59,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-extrabold text-chart-blue">Bonjour {user.name.split(" ")[0]}</h1>
+        <h1 className="text-2xl font-extrabold text-brand">Bonjour {user.name.split(" ")[0]}</h1>
         <p className="text-sm text-muted-foreground">Vue d&apos;ensemble des maquettes et des demandes de devis.</p>
       </div>
 
@@ -84,9 +84,9 @@ export default async function DashboardPage() {
             <CardDescription>Maquettes ayant donné lieu à au moins une demande.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <p className="tabular text-4xl font-extrabold text-chart-blue">{conversion} %</p>
+            <p className="tabular text-4xl font-extrabold text-brand">{conversion} %</p>
             <div className="h-2 overflow-hidden rounded-full bg-muted" role="presentation">
-              <div className="h-full rounded-full bg-chart-yellow" style={{ width: `${conversion}%` }} />
+              <div className="h-full rounded-full bg-select" style={{ width: `${conversion}%` }} />
             </div>
             <p className="tabular text-sm text-muted-foreground">
               {mockupsWithQuote} sur {mockupCount} maquette{mockupCount > 1 ? "s" : ""}

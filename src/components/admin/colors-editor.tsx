@@ -29,8 +29,8 @@ export function ColorsEditor({ productId, colors }: { productId: string; colors:
               <span className="font-semibold">{c.name}</span> <code className="text-xs text-muted-foreground">{c.hex}</code>
             </span>
             {c.isDefault ? (
-              <span className="flex items-center gap-1 text-xs font-semibold text-chart-blue">
-                <Star className="size-3.5 fill-chart-yellow text-chart-yellow" aria-hidden /> Par défaut
+              <span className="flex items-center gap-1 text-xs font-semibold text-brand">
+                <Star className="size-3.5 fill-select text-select" aria-hidden /> Par défaut
               </span>
             ) : (
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => start(async () => {
@@ -44,7 +44,7 @@ export function ColorsEditor({ productId, colors }: { productId: string; colors:
               type="button"
               variant="ghost"
               size="icon"
-              className="size-9 text-chart-red hover:bg-chart-red/10 hover:text-chart-red"
+              className="size-9 text-danger hover:bg-danger/10 hover:text-danger"
               aria-label={`Supprimer ${c.name}`}
               disabled={busy || c.inUse}
               title={c.inUse ? "Utilisée par des maquettes clients" : `Supprimer ${c.name}`}
