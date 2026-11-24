@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2, Plus, X } from "lucide-react";
+import { quickCreateCategory } from "@/server/actions/categories";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { slugify } from "@/lib/schemas/product";
@@ -67,24 +68,7 @@ export function ProductGeneralForm({
           aria-invalid={Boolean(err.slug)}
         />
       </Field>
-      <Field id="categoryId" label="Catégorie" error={err.categoryId}>
-        <select
-          id="categoryId"
-          name="categoryId"
-          defaultValue={initial?.categoryId ?? ""}
-          required
-          className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm"
-        >
-          <option value="" disabled>
-            Choisir…
-          </option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <CategoryField categories={categories} initial={initial?.categoryId ?? ""} error={err.categoryId} />
       <div className="grid grid-cols-2 gap-3">
         <Field id="basePrice" label="Prix de base (FCFA)" error={err.basePrice}>
           <Input id="basePrice" name="basePrice" type="number" inputMode="numeric" min={0} step={1} defaultValue={initial?.basePrice ?? ""} required className="tabular" />
@@ -119,5 +103,81 @@ export function ProductGeneralForm({
         ) : null}
       </div>
     </form>
+  );
+}
+
+/** Choix de la catégorie, avec création express sans quitter la fiche produit. */
+function CategoryField({ categories, initial, error }: { categories: { id: string; name: string }[]; initial: string; error?: string }) {
+  const [list, setList] = useState(categories);
+  const [value, setValue] = useState(initial);
+  const [adding, setAdding] = useState(categories.length === 0);
+  const [draft, setDraft] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  const create = () =>
+    start(async () => {
+      const r = await quickCreateCategory(draft);
+      if (r.error || !r.id) return setMsg(r.error ?? "Création impossible.");
+      setList((l) => (l.some((c) => c.id === r.id) ? l : [...l, { id: r.id!, name: r.name! }]));
+      setValue(r.id);
+      setDraft("");
+      setMsg(null);
+      setAdding(false);
+    });
+
+  return (
+    <Field id="categoryId" label="Catégorie" error={error ?? msg ?? undefined}>
+      {adding ? (
+        <div className="flex gap-2">
+          <Input
+            id="categoryId-new"
+            aria-label="Nom de la nouvelle catégorie"
+            placeholder="Nouvelle catégorie"
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (draft.trim().length >= 2) create();
+              }
+            }}
+          />
+          <Button type="button" onClick={create} disabled={busy || draft.trim().length < 2}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />} Créer
+          </Button>
+          {list.length > 0 ? (
+            <Button type="button" variant="ghost" size="icon" aria-label="Annuler" onClick={() => setAdding(false)}>
+              <X aria-hidden />
+            </Button>
+          ) : null}
+          <input type="hidden" name="categoryId" value={value} />
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <select
+            id="categoryId"
+            name="categoryId"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            required
+            className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm"
+          >
+            <option value="" disabled>
+              Choisir…
+            </option>
+            {list.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" aria-label="Nouvelle catégorie" title="Nouvelle catégorie" onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+          </Button>
+        </div>
+      )}
+    </Field>
   );
 }

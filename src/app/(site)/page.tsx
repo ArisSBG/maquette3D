@@ -3,6 +3,7 @@ import { ArrowRight, Box, MessageCircle, MousePointerClick, Palette, Upload } fr
 import { Button } from "@/components/ui/button";
 import { formatFcfa } from "@/lib/money";
 import { db } from "@/server/db";
+import { publicUrl } from "@/server/storage";
 
 // Le catalogue change quand l'admin publie un produit : rendu à la demande.
 export const dynamic = "force-dynamic";
@@ -15,10 +16,11 @@ async function getCatalogue() {
       id: true,
       name: true,
       slug: true,
+      description: true,
       products: {
         where: { status: "PUBLISHED" },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: { id: true, name: true, slug: true, basePrice: true, minQuantity: true },
+        select: { id: true, name: true, slug: true, basePrice: true, minQuantity: true, thumbnailAsset: { select: { key: true } } },
       },
     },
   });
@@ -73,9 +75,21 @@ export default async function HomePage() {
           </p>
         ) : (
           <div className="space-y-10">
+            {categories.length > 1 ? (
+              <nav aria-label="Catégories" className="-mt-4 flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <a key={cat.id} href={`#cat-${cat.slug}`} className="rounded-full border bg-white px-3 py-1.5 text-sm font-medium hover:border-brand/40 hover:text-brand">
+                    {cat.name}
+                  </a>
+                ))}
+              </nav>
+            ) : null}
             {categories.map((cat) => (
               <div key={cat.id}>
-                <h3 className="mb-4 text-sm font-bold tracking-wider text-muted-foreground uppercase">{cat.name}</h3>
+                <div className="mb-4">
+                  <h3 id={`cat-${cat.slug}`} className="scroll-mt-24 text-sm font-bold tracking-wider text-muted-foreground uppercase">{cat.name}</h3>
+                  {cat.description ? <p className="mt-0.5 text-sm text-muted-foreground">{cat.description}</p> : null}
+                </div>
                 <ul className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                   {cat.products.map((p) => (
                     <li key={p.id}>
@@ -84,10 +98,12 @@ export default async function HomePage() {
                         className="group block overflow-hidden rounded-xl border bg-card transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
                       >
                         <div className="relative grid aspect-square place-items-center bg-gradient-to-br from-brand-50 to-white">
-                          <Box
-                            className="size-12 text-brand/25 transition group-hover:scale-110 group-hover:text-brand/40"
-                            aria-hidden
-                          />
+                          {p.thumbnailAsset ? (
+                            // eslint-disable-next-line @next/next/no-img-element -- image du bucket public, déjà optimisée
+                            <img src={publicUrl(p.thumbnailAsset.key)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition group-hover:scale-105" />
+                          ) : (
+                            <Box className="size-12 text-brand/25 transition group-hover:scale-110 group-hover:text-brand/40" aria-hidden />
+                          )}
                           <span className="absolute top-2 left-2 rounded-sm bg-white/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-brand uppercase">
                             3D
                           </span>

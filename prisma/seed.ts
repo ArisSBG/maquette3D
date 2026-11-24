@@ -156,6 +156,21 @@ async function seedUsers() {
       create: { email: u.email, name: u.name, role: u.role, passwordHash },
     });
   }
+
+  // Compte administrateur par défaut (ROOT), défini hors du dépôt dans .env.
+  // Le mot de passe est (ré)appliqué à chaque seed : c'est la source de vérité.
+  const email = process.env.DEFAULT_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.DEFAULT_ADMIN_PASSWORD;
+  if (email && password) {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const name = process.env.DEFAULT_ADMIN_NAME?.trim() || "Administrateur";
+    await db.user.upsert({
+      where: { email },
+      update: { role: "ROOT", active: true, passwordHash },
+      create: { email, name, role: "ROOT", passwordHash },
+    });
+    console.log(`Compte administrateur par défaut : ${email} (ROOT)`);
+  }
 }
 
 async function seedCatalogue() {

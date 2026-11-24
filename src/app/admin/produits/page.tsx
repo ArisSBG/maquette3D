@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { optimizeReportSchema } from "@/lib/assets/report";
 import { formatFcfa } from "@/lib/money";
 import { PRODUCT_STATUS_LABELS, type ProductStatus } from "@/lib/schemas/enums";
+import { cn } from "@/lib/utils";
 import { requirePage } from "@/server/auth-guard";
 import { db } from "@/server/db";
 
@@ -13,9 +14,17 @@ export const metadata: Metadata = { title: "Produits 3D" };
 
 const STATUS_VARIANT: Record<ProductStatus, "success" | "muted" | "warning"> = { PUBLISHED: "success", DRAFT: "warning", ARCHIVED: "muted" };
 
-export default async function ProductsPage() {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ categorie?: string }> }) {
   await requirePage("product.view");
+  const { categorie } = await searchParams;
+  const categories = await db.productCategory.findMany({
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, slug: true, _count: { select: { products: true } } },
+  });
+  const current = categories.find((c) => c.slug === categorie);
+  const total = categories.reduce((a, c) => a + c._count.products, 0);
   const products = await db.product.findMany({
+    where: current ? { categoryId: current.id } : undefined,
     orderBy: [{ category: { sortOrder: "asc" } }, { sortOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,
@@ -44,9 +53,28 @@ export default async function ProductsPage() {
         </Button>
       </div>
 
+      <nav aria-label="Filtrer par catégorie" className="flex flex-wrap items-center gap-1 rounded-xl border bg-white p-1">
+        {[undefined, ...categories].map((c) => (
+          <Link
+            key={c?.id ?? "toutes"}
+            href={c ? `/admin/produits?categorie=${c.slug}` : "/admin/produits"}
+            aria-current={current?.id === c?.id ? "page" : undefined}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-sm font-medium",
+              current?.id === c?.id ? "bg-brand-50 text-brand" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {c ? c.name : "Toutes"} <span className="tabular text-xs opacity-70">{c ? c._count.products : total}</span>
+          </Link>
+        ))}
+        <Link href="/admin/categories" className="ml-auto rounded-lg px-3 py-1.5 text-sm font-semibold text-brand hover:underline">
+          Gérer les catégories
+        </Link>
+      </nav>
+
       {products.length === 0 ? (
         <div className="rounded-xl border border-dashed bg-card p-10 text-center">
-          <p className="font-semibold">Aucun produit pour l&apos;instant.</p>
+          <p className="font-semibold">{current ? `Aucun produit dans « ${current.name} ».` : "Aucun produit pour l'instant."}</p>
           <p className="mt-1 text-sm text-muted-foreground">Créez un produit, puis envoyez son modèle 3D au format .glb.</p>
         </div>
       ) : (

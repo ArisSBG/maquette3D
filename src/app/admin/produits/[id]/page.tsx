@@ -5,6 +5,7 @@ import { ChevronLeft, ExternalLink } from "lucide-react";
 import { ColorsEditor } from "@/components/admin/colors-editor";
 import { ModelReport, ModelUpload } from "@/components/admin/model-upload";
 import { ProductGeneralForm } from "@/components/admin/product-general-form";
+import { ProductImageUpload } from "@/components/admin/product-image-upload";
 import { ProductStatusButton } from "@/components/admin/product-status";
 import { ZonesEditor } from "@/components/admin/zones-editor";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,7 @@ import { requirePage } from "@/server/auth-guard";
 import { db } from "@/server/db";
 import { publicationBlockers } from "@/server/queries/admin-products";
 import { getProductForAdmin, toConfiguratorProduct } from "@/server/queries/products";
+import { publicUrl } from "@/server/storage";
 
 export const metadata: Metadata = { title: "Produit" };
 
@@ -47,6 +49,7 @@ export default async function ProductAdminPage({ params, searchParams }: { param
       minQuantity: true,
       categoryId: true,
       modelAsset: { select: { meta: true } },
+      thumbnailAsset: { select: { key: true } },
       zones: { orderBy: { sortOrder: "asc" } },
       colors: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, hex: true, isDefault: true, _count: { select: { mockups: true } } } },
     },
@@ -108,6 +111,8 @@ export default async function ProductAdminPage({ params, searchParams }: { param
       </nav>
 
       {tab === "general" ? (
+        <div className="space-y-8">
+        <ProductImageUpload productId={product.id} url={product.thumbnailAsset ? publicUrl(product.thumbnailAsset.key) : null} />
         <ProductGeneralForm
           action={updateProductGeneral.bind(null, product.id)}
           categories={categories}
@@ -121,6 +126,7 @@ export default async function ProductAdminPage({ params, searchParams }: { param
             minQuantity: product.minQuantity,
           }}
         />
+        </div>
       ) : null}
 
       {tab === "modele" ? (
