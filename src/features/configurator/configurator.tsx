@@ -37,7 +37,16 @@ export interface SavedMockupData {
   uploads: Record<string, string>;
 }
 
-export function Configurator({ product, saved }: { product: ConfiguratorProduct; saved?: SavedMockupData | null }) {
+export function Configurator({
+  product,
+  saved,
+  review = false,
+}: {
+  product: ConfiguratorProduct;
+  saved?: SavedMockupData | null;
+  /** Consultation par l'équipe (back office) : pas de sauvegarde ni d'export côté client */
+  review?: boolean;
+}) {
   const savedColor = saved ? product.colors.find((c) => c.id === saved.config.colorId) : undefined;
   const defaultColor = savedColor ?? product.colors.find((c) => c.isDefault) ?? product.colors[0];
   const init = useMemo(
@@ -62,7 +71,7 @@ export function Configurator({ product, saved }: { product: ConfiguratorProduct;
   return (
     <ConfiguratorProvider init={init}>
       {saved ? <SavedImagesLoader saved={saved} /> : null}
-      <Workspace product={product} />
+      <Workspace product={product} review={review} />
     </ConfiguratorProvider>
   );
 }
@@ -85,7 +94,7 @@ type View = "2d" | "3d";
  * - à droite : « Sauvegarder », aperçu 3D synchronisé, couleur, options et prix.
  * Sur mobile : bascule « Patron / 3D », puis les panneaux les uns sous les autres.
  */
-function Workspace({ product }: { product: ConfiguratorProduct }) {
+function Workspace({ product, review }: { product: ConfiguratorProduct; review: boolean }) {
   const [view, setView] = useState<View>("2d");
   // Élément sélectionné encore présent (après « Annuler », il peut avoir disparu).
   const selectedId = useConfigurator((s) => (s.selectedId && Object.values(s.config.zones).some((d) => d.layers.some((l) => l.id === s.selectedId)) ? s.selectedId : null));
@@ -121,9 +130,11 @@ function Workspace({ product }: { product: ConfiguratorProduct }) {
 
       {/* Colonne de droite (mobile : aperçu 3D à la place du patron, la 3D reste montée : un seul contexte WebGL) */}
       <div className="space-y-4 lg:col-start-3 lg:row-start-1">
-        <div className="hidden lg:block">
-          <SaveSharePanel product={product} />
-        </div>
+        {!review ? (
+          <div className="hidden lg:block">
+            <SaveSharePanel product={product} />
+          </div>
+        ) : null}
         <div className={cn(view === "2d" && "max-lg:pointer-events-none max-lg:fixed max-lg:-left-[9999px] max-lg:w-[320px]")}>
           <Preview3D product={product} />
         </div>
@@ -159,7 +170,7 @@ function Workspace({ product }: { product: ConfiguratorProduct }) {
         <ColorPicker product={product} />
         <OptionsPicker product={product} />
         <QuantityAndPrice product={product} />
-        <SaveSharePanel product={product} />
+        {!review ? <SaveSharePanel product={product} /> : null}
       </div>
     </div>
   );
