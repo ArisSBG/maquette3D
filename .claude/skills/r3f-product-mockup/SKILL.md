@@ -22,7 +22,7 @@ deux contextes WebGL, rendu en continu, aucun `dispose`, une texture unique plaq
 | Matériaux PBR metal/rough (`MeshStandardMaterial` / `MeshPhysicalMaterial`) | Réagissent à l'HDRI ; la couleur du support se change via `material.color`. |
 | Le matériau recoloriable s'appelle `base` (ou commence par `base`) | `ProductModel` ne teinte que celui-là ; anses, étiquettes, coutures gardent leur couleur. |
 | Mesh imprimable en méthode UV : nommé `print_zone_<slug>` | L'éditeur de zones admin et `ProductModel` les repèrent par ce préfixe. `<slug>` = slug de la `PrintZone` en base (`recto`, `verso`…). |
-| UV d'un `print_zone_*` : remplissent exactement le carré 0-1, sans chevauchement, V vers le haut | La texture de la zone est plaquée telle quelle : (0,0) = coin bas-gauche de la zone imprimée, (1,1) = haut-droite. Plus de normalisation globale ni d'options « inverser U/V ». |
+| UV dans le carré 0-1, sans chevauchement, **convention glTF : v = 0 en haut de l'image** | La texture de zone a `flipY = false` ; le gabarit place y = v × hauteur. Des UV décalées d'une tuile entière (u entre 2 et 3…) sont recentrées automatiquement. Plus de normalisation globale ni d'options « inverser U/V ». |
 | Rapport largeur/hauteur du mesh `print_zone_*` = rapport `widthMm/heightMm` de la zone | Sinon le visuel est étiré. Le rapport de pipeline le signale. |
 | Méthode DECAL : pas de mesh dédié, la zone vise un mesh existant (`body`…) + un projecteur | Les surfaces courbes (textile, mug) n'ont pas d'UV exploitables pour l'impression. |
 
@@ -116,7 +116,7 @@ sortent du même code, donc ne peuvent pas diverger. Un decal par calque multipl
 Réglages obligatoires de la texture de zone :
 - `texture.colorSpace = THREE.SRGBColorSpace` — sinon les couleurs du logo sortent délavées (voir pièges).
 - `texture.anisotropy = min(8, gl.capabilities.getMaxAnisotropy())` — net en vue rasante.
-- `texture.flipY` : `true` (défaut) pour une `CanvasTexture` posée sur les UV d'un `print_zone_*` conforme au §1.
+- `texture.flipY = false` : convention glTF (haut de l'image = v 0), sinon les pièces sont à l'envers par rapport au gabarit.
 - Fond du canvas transparent ; matériau du decal `transparent`, `polygonOffset`, `polygonOffsetFactor={-4}`, `depthWrite={false}`.
 
 Manipulation directe sur le modèle : raycast → coordonnée de zone → store zustand (toujours en mm).

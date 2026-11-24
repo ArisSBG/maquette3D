@@ -59,9 +59,18 @@ function layoutPaths(layout: UvLayout) {
     const fill = new Path2D();
     const t = layout.triangles;
     for (let i = 0; i < t.length; i += 6) {
-      fill.moveTo(t[i]!, t[i + 1]!);
-      fill.lineTo(t[i + 2]!, t[i + 3]!);
-      fill.lineTo(t[i + 4]!, t[i + 5]!);
+      const [x0, y0, x1, y1, x2, y2] = [t[i]!, t[i + 1]!, t[i + 2]!, t[i + 3]!, t[i + 4]!, t[i + 5]!];
+      // Tous les triangles dans le même sens : sinon, sur un modèle à double paroi, les faces intérieures
+      // (sens inverse) annulent les faces extérieures au remplissage et la pièce apparaît trouée.
+      const ccw = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) > 0;
+      fill.moveTo(x0, y0);
+      if (ccw) {
+        fill.lineTo(x1, y1);
+        fill.lineTo(x2, y2);
+      } else {
+        fill.lineTo(x2, y2);
+        fill.lineTo(x1, y1);
+      }
       fill.closePath();
     }
     const edges = new Path2D();
@@ -105,6 +114,8 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
   const [guides, setGuides] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [spaceDown, setSpaceDown] = useState(false);
   const drag = useRef<Drag | null>(null);
+  const rotationRef = useRef(0);
+  const mirrorRef = useRef(false);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; zoom: number } | null>(null);
 
@@ -131,11 +142,16 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     return { x: 0, y: 0, w: zone.widthMm, h: zone.heightMm };
   }, [zone, layout]);
 
-  const fit = content && size.w > 0 ? Math.max(0.01, Math.min((size.w - MARGIN * 2) / content.w, (size.h - MARGIN * 2) / content.h)) : 0;
+  // Rotation d'affichage : le haut du produit en haut de l'écran, même si le patron est déplié tête en bas.
+  const rotation = layout?.upRotation ?? 0;
+  const mirror = layout?.mirror ?? false;
+  const sideways = rotation === 90 || rotation === 270;
+  const fit =
+    content && size.w > 0
+      ? Math.max(0.01, Math.min((size.w - MARGIN * 2) / (sideways ? content.h : content.w), (size.h - MARGIN * 2) / (sideways ? content.w : content.h)))
+      : 0;
   const scale = fit * view.zoom;
-  // Origine écran (px) du point (0,0) de la zone : le contenu est centré, puis décalé par le panoramique.
-  const originX = content ? size.w / 2 - (content.x + content.w / 2) * scale + view.panX : 0;
-  const originY = content ? size.h / 2 - (content.y + content.h / 2) * scale + view.panY : 0;
+  const map = useMemo(() => makeMapping(content, size, view, scale, rotation, mirror), [content, size, view, scale, rotation, mirror]);
 
   // Dessin : plan de travail, pièces (couleur du support), design découpé aux pièces, contours.
   useEffect(() => {
@@ -149,7 +165,12 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * originX, dpr * originY);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(map.centerX, map.centerY);
+    ctx.rotate((rotation * Math.PI) / 180);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.scale(scale, scale);
+    ctx.translate(-map.cx, -map.cy);
 
     const paths = layout && layout.triangles.length > 0 ? layoutPaths(layout) : null;
     const sheet = new Path2D();
@@ -157,6 +178,15 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     const pieces = paths?.fill ?? sheet;
 
     if (pendingPattern) return; // on n'affiche pas une feuille vide trompeuse
+    // Contour des pièces : on trace tous les triangles en trait épais, puis on remplit par-dessus.
+    // Seule la moitié extérieure du trait reste visible : c'est le bord de la pièce. Plus robuste que
+    // la recherche des bords libres, qui échoue sur les modèles à double paroi (intérieur + extérieur).
+    if (!preview) {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 2.5 / scale;
+      ctx.strokeStyle = "rgba(29,26,57,.32)";
+      ctx.stroke(pieces);
+    }
     ctx.fillStyle = supportHex;
     ctx.fill(pieces);
 
@@ -168,13 +198,15 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     // Le compositeur dessine en px : on lui donne 1 px = 1 mm, la transformation fait le reste.
     ctx.save();
     ctx.clip(pieces);
-    renderZone({ ctx, design: design ? { ...design, background: undefined } : undefined, widthMm: zone.widthMm, heightMm: zone.heightMm, pxPerMm: 1, images, clear: false });
+    renderZone({ ctx, design: design ? { ...design, background: undefined } : undefined, widthMm: zone.widthMm, heightMm: zone.heightMm, pxPerMm: 1, images, clear: false, mirror });
     ctx.restore();
 
     if (!preview) {
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeStyle = "rgba(29,26,57,.28)";
-      ctx.stroke(paths?.edges ?? sheet);
+      if (!paths) {
+        ctx.lineWidth = 1 / scale;
+        ctx.strokeStyle = "rgba(29,26,57,.28)";
+        ctx.stroke(sheet);
+      }
       if (zone.safeMarginMm > 0 && !paths) {
         ctx.setLineDash([4 / scale, 4 / scale]);
         ctx.strokeStyle = "rgba(108,71,255,.45)";
@@ -182,14 +214,14 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
         ctx.setLineDash([]);
       }
     }
-  }, [zone, design, layout, scale, originX, originY, size, supportHex, imagesVersion, preview]);
+  }, [zone, design, layout, scale, map, rotation, mirror, size, supportHex, imagesVersion, preview]);
 
   const toMm = useCallback(
     (e: { clientX: number; clientY: number }) => {
       const rect = wrapRef.current!.getBoundingClientRect();
-      return { x: (e.clientX - rect.left - originX) / scale, y: (e.clientY - rect.top - originY) / scale };
+      return map.toMm(e.clientX - rect.left, e.clientY - rect.top);
     },
-    [originX, originY, scale],
+    [map],
   );
 
   const zoomAt = useCallback(
@@ -369,7 +401,9 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
       const mv = moves[e.key];
       if (mv) {
         e.preventDefault();
-        s.updateLayer(layer.id, { xMm: round(layer.xMm + mv[0]), yMm: round(layer.yMm + mv[1]) });
+        // Les flèches suivent l'écran, même si le gabarit est pivoté.
+        const d = unrotate(mv[0], mv[1], rotationRef.current, mirrorRef.current);
+        s.updateLayer(layer.id, { xMm: round(layer.xMm + d.x), yMm: round(layer.yMm + d.y) });
       } else if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         s.removeLayer(layer.id);
@@ -389,6 +423,10 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
   }, [store, history]);
 
   const selected = preview ? undefined : design?.layers.find((l) => l.id === selectedId);
+  useEffect(() => {
+    rotationRef.current = rotation;
+    mirrorRef.current = mirror;
+  }, [rotation, mirror]);
   // Surface du produit (pas un patch print_zone_*) : le patron arrive avec le modèle 3D.
   const awaitingPattern = !!zone && !layout && zone.meshName.split(",").some((n) => !n.trim().startsWith("print_zone_"));
 
@@ -418,14 +456,19 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
               Chargement du patron…
             </p>
           ) : null}
-          {guides.x !== null ? <div aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-danger" style={{ left: originX + guides.x * scale }} /> : null}
-          {guides.y !== null ? <div aria-hidden className="pointer-events-none absolute inset-x-0 h-px bg-danger" style={{ top: originY + guides.y * scale }} /> : null}
+          {guides.x !== null || guides.y !== null ? (
+            <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.w} height={size.h}>
+              {guides.x !== null ? <GuideLine a={map.toScreen(guides.x, -1e5)} b={map.toScreen(guides.x, 1e5)} /> : null}
+              {guides.y !== null ? <GuideLine a={map.toScreen(-1e5, guides.y)} b={map.toScreen(1e5, guides.y)} /> : null}
+            </svg>
+          ) : null}
           {selected && scale > 0 ? (
             <SelectionBox
               layer={selected}
               scale={scale}
-              originX={originX}
-              originY={originY}
+              map={map}
+              rotation={rotation}
+              mirror={mirror}
               onHandleDown={onHandleDown}
               onReplaceImage={onReplaceImage}
               zone={zone}
@@ -441,8 +484,9 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
 function SelectionBox({
   layer,
   scale,
-  originX,
-  originY,
+  map,
+  rotation,
+  mirror,
   onHandleDown,
   onReplaceImage,
   zone,
@@ -450,8 +494,9 @@ function SelectionBox({
 }: {
   layer: Layer;
   scale: number;
-  originX: number;
-  originY: number;
+  map: Mapping;
+  rotation: number;
+  mirror: boolean;
   onHandleDown: (e: ReactPointerEvent<HTMLElement>) => void;
   onReplaceImage?: (layerId: string) => void;
   zone: PrintZoneSpec;
@@ -461,8 +506,14 @@ function SelectionBox({
   const b = layerBox(layer);
   const w = b.wMm * scale;
   const h = b.hMm * scale;
-  const left = originX + layer.xMm * scale - w / 2;
-  const top = originY + layer.yMm * scale - h / 2;
+  const c = map.toScreen(layer.xMm, layer.yMm);
+  const left = c.x - w / 2;
+  const top = c.y - h / 2;
+  // Angle affiché : le miroir du patron inverse le sens de rotation des éléments.
+  const shown = mirror ? rotation - layer.rotationDeg : rotation + layer.rotationDeg;
+  // Hauteur à l'écran de la boîte pivotée, pour poser la barre d'outils juste au-dessus.
+  const rad = (shown * Math.PI) / 180;
+  const halfH = (Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad))) / 2;
   const corner = "pointer-events-auto absolute size-3 rounded-full border-2 border-select bg-white touch-none cursor-nwse-resize";
   const s = store.getState();
   const island = islandAt(layout, layer.xMm, layer.yMm);
@@ -477,7 +528,7 @@ function SelectionBox({
       {/* Barre d'outils de l'élément, au-dessus de la sélection (comme dans les éditeurs de maquettes) */}
       <div
         className="pointer-events-auto absolute z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-white p-1 shadow-md"
-        style={{ left: left + w / 2, top: Math.max(4, top - 58) }}
+        style={{ left: c.x, top: Math.max(4, c.y - halfH - 58) }}
         onPointerDown={(e) => e.stopPropagation()}
         role="toolbar"
         aria-label="Actions sur l'élément"
@@ -507,7 +558,7 @@ function SelectionBox({
         </ToolButton>
       </div>
 
-      <div className="pointer-events-none absolute z-10" style={{ left, top, width: w, height: h, transform: `rotate(${layer.rotationDeg}deg)` }}>
+      <div className="pointer-events-none absolute z-10" style={{ left, top, width: w, height: h, transform: `rotate(${shown}deg)` }}>
         <div className="absolute -inset-px border-[1.5px] border-select" />
         <span data-handle="resize" aria-label="Redimensionner" role="button" className={cn(corner, "-top-1.5 -left-1.5")} onPointerDown={onHandleDown} />
         <span data-handle="resize" aria-hidden className={cn(corner, "-top-1.5 -right-1.5 cursor-nesw-resize")} onPointerDown={onHandleDown} />
@@ -525,6 +576,60 @@ function SelectionBox({
       </div>
     </>
   );
+}
+
+/** Passage repère zone (mm) <-> écran (px), avec zoom, déplacement et rotation d'affichage. */
+interface Mapping {
+  cx: number;
+  cy: number;
+  centerX: number;
+  centerY: number;
+  toScreen: (x: number, y: number) => { x: number; y: number };
+  toMm: (sx: number, sy: number) => { x: number; y: number };
+}
+
+function makeMapping(
+  content: { x: number; y: number; w: number; h: number } | null,
+  size: { w: number; h: number },
+  view: { panX: number; panY: number },
+  scale: number,
+  rotation: number,
+  mirror: boolean,
+): Mapping {
+  const cx = content ? content.x + content.w / 2 : 0;
+  const cy = content ? content.y + content.h / 2 : 0;
+  const centerX = size.w / 2 + view.panX;
+  const centerY = size.h / 2 + view.panY;
+  const a = (rotation * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  return {
+    cx,
+    cy,
+    centerX,
+    centerY,
+    toScreen: (x, y) => {
+      const dx = (mirror ? cx - x : x - cx) * scale;
+      const dy = (y - cy) * scale;
+      return { x: centerX + dx * cos - dy * sin, y: centerY + dx * sin + dy * cos };
+    },
+    toMm: (sx, sy) => {
+      const d = unrotate((sx - centerX) / (scale || 1), (sy - centerY) / (scale || 1), rotation, mirror);
+      return { x: cx + d.x, y: cy + d.y };
+    },
+  };
+}
+
+/** Transformation inverse d'un vecteur écran vers le repère de la zone (rotation puis miroir éventuel). */
+function unrotate(x: number, y: number, rotation: number, mirror = false) {
+  const a = (-rotation * Math.PI) / 180;
+  const rx = x * Math.cos(a) - y * Math.sin(a);
+  const ry = x * Math.sin(a) + y * Math.cos(a);
+  return { x: mirror ? -rx : rx, y: ry };
+}
+
+function GuideLine({ a, b }: { a: { x: number; y: number }; b: { x: number; y: number } }) {
+  return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--danger)" strokeWidth={1} />;
 }
 
 function ToolButton({ label, onClick, children, danger }: { label: string; onClick: () => void; children: React.ReactNode; danger?: boolean }) {

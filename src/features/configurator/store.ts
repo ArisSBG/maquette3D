@@ -32,6 +32,13 @@ export interface UvLayout {
   edges: Float32Array;
   /** Pièces (îlots), de la plus grande à la plus petite */
   islands: { x: number; y: number; w: number; h: number }[];
+  /**
+   * Rotation d'affichage du gabarit (degrés) pour que le haut du produit soit en haut de l'écran :
+   * certains modèles ont un patron déplié tête en bas ou couché.
+   */
+  upRotation: 0 | 90 | 180 | 270;
+  /** Patron déplié en miroir : le gabarit est affiché retourné et les éléments dessinés retournés, pour se lire à l'endroit */
+  mirror: boolean;
 }
 
 /** Image importée pendant la session, réutilisable (bibliothèque du panneau de gauche). */
@@ -123,9 +130,20 @@ function placementBox(state: ConfiguratorState, zone: PrintZoneSpec) {
   const island = state.uvLayouts[zone.slug]?.islands[0];
   // Une seule pièce qui couvre presque toute la zone (carte, bande de mug) : on garde la zone utile.
   if (island && island.w * island.h < zone.widthMm * zone.heightMm * 0.8) {
-    return { cx: island.x + island.w / 2, cy: island.y + island.h * 0.4, w: island.w * 0.75, h: island.h * 0.75 };
+    const rot = state.uvLayouts[zone.slug]?.upRotation ?? 0;
+    const sideways = rot === 90 || rot === 270;
+    // Le haut du produit peut être en bas ou sur le côté du patron : on vise le « haut de poitrine » dans le bon sens.
+    const towardTop = rot === 0 ? { dx: 0, dy: -0.1 } : rot === 180 ? { dx: 0, dy: 0.1 } : rot === 90 ? { dx: -0.1, dy: 0 } : { dx: 0.1, dy: 0 };
+    return {
+      cx: island.x + island.w * (0.5 + towardTop.dx),
+      cy: island.y + island.h * (0.5 + towardTop.dy),
+      w: (sideways ? island.h : island.w) * 0.75,
+      h: (sideways ? island.w : island.h) * 0.75,
+      // Élément droit à l'écran : rotation inverse de celle du gabarit (même sens si le patron est en miroir).
+      rot: state.uvLayouts[zone.slug]?.mirror ? rot : (360 - rot) % 360,
+    };
   }
-  return { cx: zone.widthMm / 2, cy: zone.heightMm / 2, w: zone.widthMm - 2 * zone.safeMarginMm, h: zone.heightMm - 2 * zone.safeMarginMm };
+  return { cx: zone.widthMm / 2, cy: zone.heightMm / 2, w: zone.widthMm - 2 * zone.safeMarginMm, h: zone.heightMm - 2 * zone.safeMarginMm, rot: 0 };
 }
 
 function zoneOf(state: ConfiguratorState, slug = state.activeZone): PrintZoneSpec | undefined {
@@ -214,7 +232,7 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
             yMm: round(target.cy),
             wMm: round(wMm),
             hMm: round(hMm),
-            rotationDeg: 0,
+            rotationDeg: target.rot > 180 ? target.rot - 360 : target.rot,
             opacity: 1,
             flipX: false,
           };
@@ -237,7 +255,7 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
             align: "center",
             xMm: round(target.cx),
             yMm: round(target.cy),
-            rotationDeg: 0,
+            rotationDeg: target.rot > 180 ? target.rot - 360 : target.rot,
             opacity: 1,
           };
           set((s) => ({ config: withZone(s.config, zone.slug, (d) => ({ ...d, layers: [...d.layers, layer] })), selectedId: layer.id }));

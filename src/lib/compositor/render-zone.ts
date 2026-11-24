@@ -42,6 +42,11 @@ export interface RenderZoneOptions {
   images: ReadonlyMap<string, DrawableImage>;
   /** Fond transparent (texture 3D) ou couleur de fond imprimée */
   clear?: boolean;
+  /**
+   * Patron déplié en miroir (UV retournées par l'outil 3D) : chaque élément est dessiné retourné dans la
+   * texture pour se lire à l'endroit sur le produit. Jamais pour un fichier d'impression.
+   */
+  mirror?: boolean;
 }
 
 const deg = Math.PI / 180;
@@ -100,7 +105,7 @@ function drawTextLayer(ctx: Ctx2D, layer: TextLayer, pxPerMm: number) {
   lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineH));
 }
 
-export function renderZone({ ctx, design, widthMm, heightMm, pxPerMm, images, clear = true }: RenderZoneOptions): void {
+export function renderZone({ ctx, design, widthMm, heightMm, pxPerMm, images, clear = true, mirror = false }: RenderZoneOptions): void {
   const W = widthMm * pxPerMm;
   const H = heightMm * pxPerMm;
   if (clear) ctx.clearRect(0, 0, W, H);
@@ -116,6 +121,7 @@ export function renderZone({ ctx, design, widthMm, heightMm, pxPerMm, images, cl
     ctx.globalAlpha = layer.opacity;
     ctx.translate(layer.xMm * pxPerMm, layer.yMm * pxPerMm);
     ctx.rotate(layer.rotationDeg * deg);
+    if (mirror) ctx.scale(-1, 1);
     drawLayer(ctx, layer, pxPerMm, images);
     ctx.restore();
   }

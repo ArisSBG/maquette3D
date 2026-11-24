@@ -241,10 +241,47 @@ export function buildAlerts(stats: ModelStats, budget = { maxTriangles: MODEL_BU
   return alerts;
 }
 
+/**
+ * Ramène dans le carré 0-1 les UV d'une primitive qui tiennent entières dans une autre « tuile »
+ * (ex. u entre 2,09 et 2,99, fréquent sur les modèles exportés de Sketchfab ou de 3ds Max).
+ * Sans perte : les textures glTF se répètent par défaut, la tuile 2 affiche exactement la tuile 0.
+ * Renvoie le nombre de jeux d'UV recentrés.
+ */
+export function normalizeUvTiles(doc: Document): number {
+  let shifted = 0;
+  const done = new Set<unknown>();
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const uv = prim.getAttribute("TEXCOORD_0");
+      if (!uv || done.has(uv) || uv.getNormalized() || uv.getComponentType() !== 5126) continue;
+      done.add(uv);
+      const min = uv.getMin([]);
+      const max = uv.getMax([]);
+      const eps = 1e-4;
+      const tu = Math.floor((min[0] ?? 0) + eps);
+      const tv = Math.floor((min[1] ?? 0) + eps);
+      const fitsU = Math.floor((max[0] ?? 0) - eps) === tu;
+      const fitsV = Math.floor((max[1] ?? 0) - eps) === tv;
+      const du = fitsU ? tu : 0;
+      const dv = fitsV ? tv : 0;
+      if (du === 0 && dv === 0) continue;
+      const el = [0, 0];
+      for (let i = 0; i < uv.getCount(); i++) {
+        uv.getElement(i, el);
+        uv.setElement(i, [(el[0] ?? 0) - du, (el[1] ?? 0) - dv]);
+      }
+      shifted++;
+    }
+  }
+  return shifted;
+}
+
 /** Rapport seul, sans modifier le fichier (CLI `pnpm assets:inspect`). */
 export async function inspectGlb(input: Uint8Array): Promise<{ stats: ModelStats; alerts: AssetAlert[] }> {
   const doc = await readGlb(input);
+  const shifted = normalizeUvTiles(doc);
   const stats = collectStats(doc, input.byteLength);
+  if (shifted > 0) return { stats, alerts: [{ level: "info", code: "uv-tiles", message: "UV recentrées dans le carré 0-1 (elles étaient décalées d'une ou plusieurs tuiles)." }, ...buildAlerts(stats)] };
   return { stats, alerts: buildAlerts(stats) };
 }
 
@@ -268,6 +305,7 @@ export async function optimizeGlb(input: Uint8Array, options: OptimizeOptions = 
     prune({ keepAttributes: true, keepLeaves: false }),
     weld(),
   );
+  const uvShifted = normalizeUvTiles(doc);
 
   // Simplification seulement si nécessaire, et jamais sur les zones d'impression :
   // déformer leurs UV décalerait le visuel par rapport au fichier d'impression.
@@ -299,6 +337,8 @@ export async function optimizeGlb(input: Uint8Array, options: OptimizeOptions = 
   // Relecture du fichier produit : le rapport décrit ce qui sera réellement servi au client.
   const after = collectStats(await io.readBinary(output), output.byteLength);
   const alerts = buildAlerts(after, { maxTriangles, maxBytes: MODEL_BUDGET.maxBytes });
+  if (uvShifted > 0) alerts.unshift({ level: "info", code: "uv-tiles", message: "UV recentrées dans le carré 0-1 (elles étaient décalées d'une ou plusieurs tuiles)." });
+  if (simplified) alerts.unshift({ level: "info", code: "simplified", message: `Géométrie simplifiée automatiquement : ${new Intl.NumberFormat("fr-FR").format(before.triangles)} → ${new Intl.NumberFormat("fr-FR").format(after.triangles)} triangles.` });
 
   return {
     output,

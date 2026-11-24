@@ -5,6 +5,8 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
+  // En dev, la première visite d'une page la compile (jusqu'à ~40 s) : délai large pour éviter les faux échecs.
+  timeout: 60_000,
   workers: 1,
   retries: process.env.CI ? 2 : 0,
   reporter: [["list"], ["html", { open: "never" }]],

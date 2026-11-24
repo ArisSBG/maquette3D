@@ -54,16 +54,25 @@ function extractLayout(meshes: THREE.Mesh[], widthMm: number, heightMm: number):
   };
   const union = (x: string, y: string) => parent.set(find(x), find(y));
   const triKeys: string[] = [];
+  /** Positions monde des 3 sommets de chaque triangle : servent à trouver l'orientation du patron */
+  const world: number[] = [];
+  const v3 = new THREE.Vector3();
+  const box3 = new THREE.Box3();
+  for (const m of meshes) box3.expandByObject(m);
+  const center = box3.getCenter(new THREE.Vector3());
 
   for (const mesh of meshes) {
     const geo = mesh.geometry;
     const uv = geo.getAttribute("uv");
-    if (!uv) continue;
+    const pos = geo.getAttribute("position");
+    if (!uv || !pos) continue;
+    mesh.updateWorldMatrix(true, false);
     const index = geo.getIndex();
     const count = index ? index.count : uv.count;
     for (let i = 0; i + 2 < count; i += 3) {
       const ids = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
-      const pts = ids.map((id) => [uv.getX(id) * widthMm, (1 - uv.getY(id)) * heightMm] as [number, number]);
+      // Convention glTF : v = 0 en haut de l'image, comme y dans le gabarit.
+      const pts = ids.map((id) => [uv.getX(id) * widthMm, uv.getY(id) * heightMm] as [number, number]);
       const [a, b, c] = pts as [[number, number], [number, number], [number, number]];
       const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]));
       if (area < 1e-6) continue;
@@ -73,6 +82,10 @@ function extractLayout(meshes: THREE.Mesh[], widthMm: number, heightMm: number):
       union(keys[0]!, keys[2]!);
       tris.push(a[0], a[1], b[0], b[1], c[0], c[1]);
       triKeys.push(keys[0]!);
+      for (const id of ids) {
+        v3.fromBufferAttribute(pos, id).applyMatrix4(mesh.matrixWorld);
+        world.push(v3.x, v3.y, v3.z);
+      }
       for (let e = 0; e < 3; e++) {
         const k1 = keys[e]!;
         const k2 = keys[(e + 1) % 3]!;
@@ -102,11 +115,117 @@ function extractLayout(meshes: THREE.Mesh[], widthMm: number, heightMm: number):
     }
     boxes.set(root, box);
   }
-  const islands = [...boxes.values()]
-    .map((b) => ({ x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))
+  // Pièce principale : parmi les grandes pièces, celle tournée vers l'avant (+Z, vers la caméra de face) :
+  // le devant d'un t-shirt plutôt que son dos, même si le dos est un peu plus grand.
+  const facing = new Map<string, { front: number; area: number }>();
+  const q0 = new THREE.Vector3();
+  const q1 = new THREE.Vector3();
+  const q2 = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+  const fe = new THREE.Vector3();
+  for (let t = 0; t < triKeys.length; t++) {
+    q0.fromArray(world, t * 9);
+    q1.fromArray(world, t * 9 + 3);
+    q2.fromArray(world, t * 9 + 6);
+    fn.crossVectors(fe.subVectors(q1, q0), q2.clone().sub(q0));
+    const area = fn.length();
+    if (area < 1e-12) continue;
+    fn.divideScalar(area);
+    const centroid = fe.copy(q0).add(q1).add(q2).divideScalar(3).sub(center);
+    if (fn.dot(centroid) <= 0) continue; // face intérieure
+    const root = find(triKeys[t]!);
+    const acc = facing.get(root) ?? { front: 0, area: 0 };
+    acc.front += fn.z * area;
+    acc.area += area;
+    facing.set(root, acc);
+  }
+  const byArea = [...boxes.entries()]
+    .map(([root, b]) => ({ root, x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY }))
     .sort((p, q) => q.w * q.h - p.w * p.h);
+  const largest = byArea[0] ? byArea[0].w * byArea[0].h : 0;
+  const frontness = (r: string) => {
+    const a = facing.get(r);
+    return a && a.area > 0 ? a.front / a.area : -1;
+  };
+  const primary = byArea.filter((i) => i.w * i.h >= largest * 0.6).sort((p, q) => frontness(q.root) - frontness(p.root))[0];
+  const ranked = primary ? [primary, ...byArea.filter((i) => i !== primary)] : byArea;
+  const islands = ranked.map(({ x, y, w, h }) => ({ x, y, w, h }));
 
-  return { triangles: new Float32Array(tris), edges: new Float32Array(edges), islands };
+  const { upRotation, mirror } = detectOrientation(tris, world, triKeys, find, ranked[0]?.root, center);
+  return { triangles: new Float32Array(tris), edges: new Float32Array(edges), islands, upRotation, mirror };
+}
+
+/**
+ * Orientation du patron par rapport au produit, mesurée sur la plus grande pièce (devant d'un t-shirt…) :
+ * dans quelle direction du patron le produit « monte » (Y monde) et vers où va sa « droite » vue de
+ * l'extérieur. On en déduit la rotation (0/90/180/270°) et l'éventuel miroir qui remettent le patron
+ * à l'endroit à l'écran. Seules les faces tournées vers l'extérieur comptent : sur un modèle à double
+ * paroi, les faces intérieures partagent les mêmes UV et sont vues en miroir.
+ */
+function detectOrientation(
+  tris: number[],
+  world: number[],
+  triKeys: string[],
+  find: (k: string) => string,
+  main: string | undefined,
+  center: THREE.Vector3,
+): { upRotation: UvLayout["upRotation"]; mirror: boolean } {
+  const up = new THREE.Vector3(0, 1, 0);
+  const p0 = new THREE.Vector3();
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  let hx = 0, hy = 0, rx = 0, ry = 0;
+
+  for (let t = 0; t < triKeys.length; t++) {
+    if (find(triKeys[t]!) !== main) continue;
+    p0.fromArray(world, t * 9);
+    p1.fromArray(world, t * 9 + 3);
+    p2.fromArray(world, t * 9 + 6);
+    n.crossVectors(e1.subVectors(p1, p0), e2.subVectors(p2, p0));
+    if (n.lengthSq() < 1e-14) continue;
+    n.normalize();
+    const centroid = e1.copy(p0).add(p1).add(p2).divideScalar(3);
+    if (n.dot(centroid.sub(center)) <= 0) continue; // face intérieure
+    right.crossVectors(up, n);
+    if (right.lengthSq() < 1e-6) continue; // face horizontale : pas de « droite »
+    right.normalize();
+
+    const [x0, y0, x1, y1, x2, y2] = [tris[t * 6]!, tris[t * 6 + 1]!, tris[t * 6 + 2]!, tris[t * 6 + 3]!, tris[t * 6 + 4]!, tris[t * 6 + 5]!];
+    const det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (Math.abs(det) < 1e-9) continue;
+    // Gradient dans le plan du patron d'une grandeur f définie aux 3 sommets.
+    const grad = (f0: number, f1: number, f2: number) => [((f1 - f0) * (y2 - y0) - (f2 - f0) * (y1 - y0)) / det, ((f2 - f0) * (x1 - x0) - (f1 - f0) * (x2 - x0)) / det];
+    const [ghx, ghy] = grad(p0.y, p1.y, p2.y);
+    const [grx, gry] = grad(p0.dot(right), p1.dot(right), p2.dot(right));
+    const w = Math.abs(det);
+    hx += ghx! * w;
+    hy += ghy! * w;
+    rx += grx! * w;
+    ry += gry! * w;
+  }
+
+  const lh = Math.hypot(hx, hy) || 1;
+  const lr = Math.hypot(rx, ry) || 1;
+  let best = { score: -Infinity, upRotation: 0 as UvLayout["upRotation"], mirror: false };
+  for (const mirror of [false, true]) {
+    for (const rot of [0, 90, 180, 270] as const) {
+      const a = (rot * Math.PI) / 180;
+      // Écran = rotation · (miroir horizontal ?) · patron ; on veut « droite » → +x et « monte » → −y (écran).
+      const toScreen = (x: number, y: number) => {
+        const mx = mirror ? -x : x;
+        return [mx * Math.cos(a) - y * Math.sin(a), mx * Math.sin(a) + y * Math.cos(a)];
+      };
+      const [rsx] = toScreen(rx / lr, ry / lr);
+      const [, hsy] = toScreen(hx / lh, hy / lh);
+      const score = rsx! - hsy!;
+      if (score > best.score + 1e-6) best = { score, upRotation: rot, mirror };
+    }
+  }
+  return { upRotation: best.upRotation, mirror: best.mirror };
 }
 
 export function ZoneTextures({ scene, maxTextureSize }: { scene: THREE.Object3D; maxTextureSize: number }) {
@@ -136,6 +255,7 @@ export function ZoneTextures({ scene, maxTextureSize }: { scene: THREE.Object3D;
       canvas.height = height;
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace; // sinon les logos sortent délavés
+      texture.flipY = false; // convention glTF : haut de l'image = v 0 (sinon les pièces apparaissent à l'envers)
       texture.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
 
       let material: THREE.MeshStandardMaterial;
@@ -219,6 +339,7 @@ export function ZoneTextures({ scene, maxTextureSize }: { scene: THREE.Object3D;
         pxPerMm: s.pxPerMm,
         images,
         clear: s.mode === "overlay",
+        mirror: s.layout.mirror,
       });
       s.texture.needsUpdate = true;
     }
@@ -239,7 +360,7 @@ export function useDirectManipulation() {
   const dragging = useRef<{ id: string; zone: PrintZoneSpec; dx: number; dy: number } | null>(null);
 
   const zoneForMesh = (name: string) => store.getState().zones.find((z) => z.method === "UV" && zoneMeshNames(z).includes(name));
-  const toMm = (zone: PrintZoneSpec, uv: THREE.Vector2) => ({ x: uv.x * zone.widthMm, y: (1 - uv.y) * zone.heightMm });
+  const toMm = (zone: PrintZoneSpec, uv: THREE.Vector2) => ({ x: uv.x * zone.widthMm, y: uv.y * zone.heightMm });
 
   const end = useCallback(() => {
     const d = dragging.current;

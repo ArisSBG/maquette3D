@@ -76,7 +76,8 @@ function addMesh(doc: Document, name: string, geo: Geo, material: Material) {
   const buffer = doc.getRoot().listBuffers()[0] ?? doc.createBuffer();
   const position = doc.createAccessor().setType("VEC3").setArray(new Float32Array(geo.positions)).setBuffer(buffer);
   const normal = doc.createAccessor().setType("VEC3").setArray(geo.normals()).setBuffer(buffer);
-  const uv = doc.createAccessor().setType("VEC2").setArray(new Float32Array(geo.uvs)).setBuffer(buffer);
+  // Les UV sont écrites « v vers le haut » dans ce script ; glTF place v = 0 en haut de l'image : on retourne v.
+  const uv = doc.createAccessor().setType("VEC2").setArray(new Float32Array(geo.uvs.map((v, i) => (i % 2 === 1 ? 1 - v : v)))).setBuffer(buffer);
   const indices = doc.createAccessor().setType("SCALAR").setArray(new Uint16Array(geo.indices)).setBuffer(buffer);
   const prim = doc
     .createPrimitive()
