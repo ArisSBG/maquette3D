@@ -86,7 +86,13 @@ Choix à respecter :
 Toute scène passe par `src/components/three/studio-canvas.tsx` — ne pas instancier `<Canvas>` ailleurs.
 
 - Import **uniquement** via `dynamic(() => import(...), { ssr: false })`, depuis la page qui en a besoin :
-  three.js pèse ~170 Ko gzip, il ne doit pas alourdir le catalogue ni les pages admin sans 3D.
+  three.js pèse ~240 Ko gzip, il ne doit pas alourdir le catalogue ni les pages admin sans 3D. Aucun module du
+  bundle principal ne doit importer three.js ou R3F, même indirectement (ex. : le registre de capture vit dans
+  `capture-registry.ts`, sans three, car `persist.ts` l'importe). Vérifier après build que le chunk three
+  n'apparaît pas dans les `<script>` initiaux de la page produit.
+- Mobile en vue patron : la scène 3D démarre au repos du navigateur (`requestIdleCallback`) ou dès que le client
+  ouvre l'aperçu 3D (`useDeferredStart` dans configurator.tsx). Le modèle est préchargé (`useGLTF.preload`) en
+  parallèle de l'éclairage, décodé dans un Web Worker (`env-decoder.worker.ts`).
 - `gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false }}` —
   `preserveDrawingBuffer` coûte cher sur mobile ; les captures passent par un render target (§7).
 - Tone mapping `ACESFilmicToneMapping`, sortie sRGB (défauts R3F : ne pas les changer).
@@ -196,7 +202,8 @@ Sur un téléphone à 3-4 Go, quelques changements de produit sans nettoyage suf
 - `node scripts/perf-trace.mjs <url> [--mobile]` : événements natifs (compilation de shaders, envoi de textures…).
 - `node scripts/perf-shaders.mjs <url>` : temps bloquant par shader.
 - `pnpm perf:profile <url> [--mobile]` : fonctions JS les plus coûteuses (sur le serveur de dev pour des noms lisibles).
-- Repères au 25/11/2026 (t-shirt, desktop / mobile simulé 4× + 4G) : patron 1,6 s / 5,3 s ; TBT 0,3 s / 1,1 s.
+- Repères au 25/11/2026 (t-shirt, desktop / mobile simulé 4× + 4G) : patron ≈ 1,1 s / 3,0-3,4 s ; plus longue
+  tâche ≈ 0,3 s / 0,4-0,7 s ; 20 déplacements au clavier ≈ 0,15 s / 0,8 s.
 
 ## Avant de dire qu'une tâche 3D est terminée
 

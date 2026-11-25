@@ -5,7 +5,7 @@
  */
 import type { MockupConfig } from "@/lib/schemas/mockup-config";
 import { createZip } from "@/lib/zip";
-import { getCapture, type CaptureAngle } from "./capture";
+import { getCapture, type CaptureAngle } from "./capture-registry";
 import { imageRegistry, type ConfiguratorStore, type RegisteredImage } from "./store";
 
 export class PersistError extends Error {}

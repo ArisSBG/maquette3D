@@ -137,7 +137,7 @@ function Workspace({ product, review }: { product: ConfiguratorProduct; review: 
           </div>
         ) : null}
         <div className={cn(view === "2d" && "max-lg:pointer-events-none max-lg:fixed max-lg:-left-[9999px] max-lg:w-[320px]")}>
-          <Preview3D product={product} />
+          <Preview3D product={product} hiddenOnMobile={view === "2d"} />
         </div>
         <div className="hidden space-y-5 rounded-3xl border bg-card p-4 lg:block">
           <ColorPicker product={product} />
@@ -277,18 +277,47 @@ function ViewSwitch({ view, onChange }: { view: View; onChange: (v: View) => voi
 
 type Support = { status: "checking" } | { status: "ok"; quality: QualityProfile } | { status: "unsupported" } | { status: "lost" };
 
-function Preview3D({ product }: { product: ConfiguratorProduct }) {
+/**
+ * Démarre la 3D au bon moment. Grand écran : tout de suite (elle est affichée à côté du patron).
+ * Mobile en vue patron : une fois la page au repos (patron affiché, scripts exécutés), pour ne pas
+ * disputer le réseau et le processeur au gabarit 2D ; immédiatement si le client ouvre l'aperçu 3D.
+ * Toujours démarrée à terme : l'export des 4 vues en a besoin.
+ */
+function useDeferredStart(deferOnMobile: boolean) {
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (started) return;
+    const desktop = window.matchMedia("(min-width: 1024px)").matches;
+    if (desktop || !deferOnMobile) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStarted(true);
+      return;
+    }
+    const start = () => setStarted(true);
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(start, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = setTimeout(start, 1500);
+    return () => clearTimeout(t);
+  }, [deferOnMobile, started]);
+  return started;
+}
+
+function Preview3D({ product, hiddenOnMobile }: { product: ConfiguratorProduct; hiddenOnMobile: boolean }) {
   const colorId = useConfigurator((s) => s.config.colorId);
   const color = product.colors.find((c) => c.id === colorId) ?? product.colors[0];
   const [support, setSupport] = useState<Support>({ status: "checking" });
   const [ready, setReady] = useState(false);
   const [key, setKey] = useState(0);
+  const started = useDeferredStart(hiddenOnMobile);
 
   useEffect(() => {
+    if (!started) return;
     // Détection WebGL : possible seulement dans le navigateur, après l'hydratation (une seule fois).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSupport(isWebGLAvailable() ? { status: "ok", quality: detectQuality() } : { status: "unsupported" });
-  }, []);
+  }, [started]);
   const onReady = useCallback(() => setReady(true), []);
   const onLost = useCallback(() => setSupport({ status: "lost" }), []);
 

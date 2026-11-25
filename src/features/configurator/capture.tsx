@@ -11,15 +11,7 @@ import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
-export type CaptureAngle = "FRONT" | "RIGHT" | "BACK" | "LEFT";
-export type CaptureFn = (size: number) => Promise<Record<CaptureAngle, Blob>>;
-
-let captureImpl: CaptureFn | null = null;
-
-/** Capture disponible quand l'aperçu 3D est chargé. */
-export function getCapture(): CaptureFn | null {
-  return captureImpl;
-}
+import { registerCapture, type CaptureAngle, type CaptureFn } from "./capture-registry";
 
 const DIRECTIONS: Record<CaptureAngle, THREE.Vector3> = {
   FRONT: new THREE.Vector3(0, 0.18, 1),
@@ -67,10 +59,7 @@ export function CaptureBridge({ target }: { target: THREE.Object3D }) {
       const entries = await Promise.all((Object.keys(urls) as CaptureAngle[]).map(async (a) => [a, await dataUrlToBlob(urls[a])] as const));
       return Object.fromEntries(entries) as Record<CaptureAngle, Blob>;
     };
-    captureImpl = capture;
-    return () => {
-      if (captureImpl === capture) captureImpl = null;
-    };
+    return registerCapture(capture);
   }, [gl, scene, target, invalidate]);
 
   return null;

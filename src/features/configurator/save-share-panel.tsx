@@ -16,7 +16,7 @@ import {
   type ViewSet,
 } from "./persist";
 import type { ConfiguratorProduct } from "./types";
-import type { CaptureAngle } from "./capture";
+import type { CaptureAngle } from "./capture-registry";
 
 type Phase =
   | { kind: "idle" }

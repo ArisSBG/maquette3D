@@ -5,6 +5,7 @@
  * Modèle + textures de zones + manipulation directe, dans l'unique canvas de la page.
  */
 import { useCallback, useEffect, useState } from "react";
+import { useGLTF } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import type * as THREE from "three";
 import { ProductModel, type MaterialSettings } from "@/components/three/product-model";
@@ -57,6 +58,9 @@ function ManipulableModel({ modelUrl, color, material, hidden, onLoaded }: Pick<
 }
 
 export default function ConfiguratorScene({ quality, modelUrl, fitKey, color, material, onReady, onContextLost }: ConfiguratorSceneProps) {
+  // Téléchargement du modèle lancé tout de suite, en parallèle de l'éclairage : sans cela, il
+  // n'attaque qu'une fois l'éclairage prêt (même zone d'attente Suspense). Même cache que useGLTF.
+  useGLTF.preload(modelUrl, false, true);
   const [scene, setScene] = useState<THREE.Object3D | null>(null);
   const [size, setSize] = useState<{ x: number; y: number; z: number } | null>(null);
   const [warm, setWarm] = useState(false);
