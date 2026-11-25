@@ -90,8 +90,14 @@ Toute scène passe par `src/components/three/studio-canvas.tsx` — ne pas insta
 - `gl={{ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: false }}` —
   `preserveDrawingBuffer` coûte cher sur mobile ; les captures passent par un render target (§7).
 - Tone mapping `ACESFilmicToneMapping`, sortie sRGB (défauts R3F : ne pas les changer).
-- Lumière : `<Environment frames={1}>` avec des `<Lightformer>` (boîtes à lumière procédurales) — aucun fichier HDR à télécharger
-  (0 octet en 3G, rien à autoriser dans la CSP), rendu une seule fois. Pas de preset drei (téléchargés depuis un CDN externe).
+- Lumière : panneaux lumineux procéduraux (`studio-lights.ts`) **pré-calculés** en carte d'environnement préfiltrée
+  (`public/env/studio.png`, 150 Ko, `pnpm env:bake`), chargée par `baked-environment.ts` en `CompressedCubeTexture`
+  marquée `isPMREMTexture`. NE PAS revenir à `<Environment>` + `<Lightformer>` : la génération PMREM dans le navigateur
+  compile deux shaders (PMREMGGXConvolution / Integration) qui figent la page ~1,6 s (mesuré). Modifier l'éclairage
+  = éditer `studio-lights.ts` puis relancer `pnpm env:bake`. Pas de preset drei (CDN externe).
+- Shaders : `gl.debug.checkShaderErrors` coupé en production, et le modèle (matériaux de zone compris) est précompilé
+  via `gl.compileAsync` (KHR_parallel_shader_compile) avant d'être affiché (`ShaderWarmup` du configurateur).
+  Ne pas forcer `material.needsUpdate` pour une couleur ou une rugosité : ce sont des uniforms.
 - Sol : `<ContactShadows frames={1}>` — calculée une fois. La recalculer à chaque image annule le gain de `frameloop="demand"`.
 - Cadrage : `<Bounds fit clip observe margin={1.2}>` autour du modèle ; `OrbitControls makeDefault enablePan={false}`
   avec `minPolarAngle`/`maxPolarAngle` bornés (pas de vue par-dessous) et zoom borné.
@@ -112,6 +118,15 @@ sortent du même code, donc ne peuvent pas diverger. Un decal par calque multipl
 |---|---|---|
 | Courbe sans UV exploitables (casquette, objet complexe) | `DECAL` | drei `<Decal>` enfant du mesh visé ; position/rotation/échelle tirées de `PrintZone.projector` ; `scale = [widthMm/1000, heightMm/1000, profondeur]` |
 | Toute surface avec un `print_zone_*` aux UV propres : carte, flyer, kakémono, boîte, mais aussi devant/dos de t-shirt et tour de mug (le patch épouse la forme) | `UV` | matériau du mesh `print_zone_<slug>` : `map = texture de zone`, transparent, posé sur la couleur du support |
+
+Patron UV (pièces, contours, pièce principale, orientation, miroir) : **calculé par le serveur**
+(`src/lib/uv-layout/compute.ts`, union des triangles par pièce avec polygon-clipping), mis en cache dans
+`Asset.meta.uvLayouts` (`src/server/uv-layout.ts`, recalculé à l'envoi du modèle et à la sauvegarde d'une zone) et
+transmis au configurateur avec le produit. Ne jamais le recalculer dans le navigateur : ~2 s sur un téléphone moyen.
+
+Redessins : la texture de zone est renvoyée au GPU au plus toutes les 90 ms (dernier état toujours dessiné), et le
+gabarit 2D au plus une fois par image (`requestAnimationFrame`). Sans cela, un glisser sature le GPU et fige la page
+(~1 s mesuré). Ne pas réaffecter `canvas.width/height` si la taille n'a pas changé (réallocation).
 
 Réglages obligatoires de la texture de zone :
 - `texture.colorSpace = THREE.SRGBColorSpace` — sinon les couleurs du logo sortent délavées (voir pièges).
@@ -174,6 +189,14 @@ Sur un téléphone à 3-4 Go, quelques changements de produit sans nettoyage suf
 - **CSP** : les décodeurs WASM exigent `'wasm-unsafe-eval'`, les workers `worker-src blob:` (déjà dans `src/lib/csp.ts`). Aucun asset 3D depuis un CDN externe.
 - **React 19 Strict Mode** : les effets sont montés deux fois en dev — tout `dispose` dans un cleanup doit être sans danger si la ressource est recréée juste après.
 - **Hydratation** : aucun accès à `window`/WebGL en dehors du composant chargé en `ssr: false`.
+
+## Mesurer (sur un build de production : `pnpm build` puis `pnpm next start -p 3100`)
+
+- `pnpm perf:probe <url> [--mobile]` : patron affiché, LCP, temps bloqué (TBT), plus longue tâche, coût d'une interaction.
+- `node scripts/perf-trace.mjs <url> [--mobile]` : événements natifs (compilation de shaders, envoi de textures…).
+- `node scripts/perf-shaders.mjs <url>` : temps bloquant par shader.
+- `pnpm perf:profile <url> [--mobile]` : fonctions JS les plus coûteuses (sur le serveur de dev pour des noms lisibles).
+- Repères au 25/11/2026 (t-shirt, desktop / mobile simulé 4× + 4G) : patron 1,6 s / 5,3 s ; TBT 0,3 s / 1,1 s.
 
 ## Avant de dire qu'une tâche 3D est terminée
 

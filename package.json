@@ -28,7 +28,8 @@
     "assets:inspect": "tsx scripts/optimize-glb.ts --inspect",
     "worker": "tsx --conditions=react-server worker/index.ts",
     "perf:probe": "node scripts/perf-probe.mjs",
-    "perf:profile": "node scripts/perf-profile.mjs"
+    "perf:profile": "node scripts/perf-profile.mjs",
+    "env:bake": "node scripts/bake-environment.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -60,6 +61,7 @@
     "next-auth": "5.0.0-beta.32",
     "pg": "^8.23.1",
     "pg-boss": "^12.38.2",
+    "polygon-clipping": "0.15.7",
     "radix-ui": "^1.8.1",
     "rate-limiter-flexible": "^11.5.0",
     "react": "^19.3.1",

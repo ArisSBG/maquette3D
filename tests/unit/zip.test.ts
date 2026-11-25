@@ -30,5 +30,6 @@ describe("createZip", () => {
       return; // tar absent : la vérification de structure ci-dessus suffit
     }
     expect(listing).toContain("MQ-ABCD2345-avant.png");
-  });
+    // Lancer un processus externe peut prendre plusieurs secondes sur un disque lent ou chargé.
+  }, 30_000);
 });

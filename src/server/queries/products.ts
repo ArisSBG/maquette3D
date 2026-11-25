@@ -6,6 +6,7 @@ import type { ConfiguratorProduct } from "@/features/configurator/types";
 import { pricingExtrasSchema, pricingTiersSchema } from "@/lib/pricing/compute";
 import { db } from "@/server/db";
 import { publicUrl } from "@/server/storage";
+import { getUvLayouts } from "@/server/uv-layout";
 
 const materialSchema = z
   .object({
@@ -30,7 +31,7 @@ async function loadProduct(where: Prisma.ProductWhereInput) {
       basePrice: true,
       minQuantity: true,
       category: { select: { name: true, slug: true } },
-      modelAsset: { select: { key: true, bytes: true, triangles: true } },
+      modelAsset: { select: { id: true, key: true, bytes: true, triangles: true } },
       thumbnailAsset: { select: { key: true } },
       pricingRule: { select: { tiers: true, extras: true } },
       colors: { orderBy: [{ sortOrder: "asc" }], select: { id: true, name: true, hex: true, material: true, isDefault: true } },
@@ -50,9 +51,12 @@ async function loadProduct(where: Prisma.ProductWhereInput) {
     },
   });
   if (!product) return null;
+  // Patrons UV prêts à dessiner (calculés une fois par modèle, puis lus en cache).
+  const uvLayouts = product.modelAsset ? await getUvLayouts(product.modelAsset.id, product.zones) : {};
 
   return {
     ...product,
+    uvLayouts,
     modelUrl: product.modelAsset ? publicUrl(product.modelAsset.key) : null,
     thumbnailUrl: product.thumbnailAsset ? publicUrl(product.thumbnailAsset.key) : null,
     colors: product.colors.map((c) => ({ ...c, material: materialSchema.parse(c.material ?? null) })),
@@ -90,6 +94,7 @@ export function toConfiguratorProduct(product: PublishedProduct): ConfiguratorPr
       targetDpi: z.targetDpi,
       surcharge: z.surcharge,
     })),
+    uvLayouts: Object.fromEntries(product.zones.flatMap((z) => (product.uvLayouts[z.meshName] ? [[z.slug, product.uvLayouts[z.meshName]!]] : []))),
     colors: product.colors,
     options: product.options,
     tiers: product.tiers,

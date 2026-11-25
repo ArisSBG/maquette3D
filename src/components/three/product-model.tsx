@@ -20,6 +20,8 @@ export interface ProductModelProps {
   material?: MaterialSettings | null;
   /** Les zones d'impression restent masquées tant qu'aucun visuel n'y est appliqué. */
   showPrintZones?: boolean;
+  /** Masque le modèle (ex. pendant la précompilation de ses shaders) sans le démonter */
+  hidden?: boolean;
   onReady?: (info: { size: THREE.Vector3; printZones: string[]; scene: THREE.Object3D }) => void;
   /** Manipulation directe (configurateur) */
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
@@ -61,7 +63,7 @@ const pendingDisposals = new Map<string, ReturnType<typeof setTimeout>>();
 /**
  * Modèle produit : charge le GLB optimisé (meshopt) et teinte le matériau « base ».
  */
-export function ProductModel({ url, color, material, showPrintZones = false, onReady, onPointerDown, onPointerMove }: ProductModelProps) {
+export function ProductModel({ url, color, material, showPrintZones = false, hidden = false, onReady, onPointerDown, onPointerMove }: ProductModelProps) {
   // useDraco = false : aucun décodeur chargé depuis un CDN externe ; meshopt est embarqué.
   const { scene } = useGLTF(url, false, true);
   const invalidate = useThree((s) => s.invalidate);
@@ -100,11 +102,18 @@ export function ProductModel({ url, color, material, showPrintZones = false, onR
         if (material?.sheen != null) physical.sheen = material.sheen;
         if (material?.clearcoat != null) physical.clearcoat = material.clearcoat;
       }
-      m.needsUpdate = true;
+      // Pas de needsUpdate : couleur et rugosité sont des uniforms, et three.js recompile de lui-même
+      // quand sheen / clearcoat passent de 0 à une valeur positive. Forcer needsUpdate relançait la
+      // résolution du programme à chaque changement de couleur.
     }
     // frameloop="demand" : une mutation hors React ne redessine rien sans invalidate().
     invalidate();
   }, [info, color, material, invalidate]);
+
+  useLayoutEffect(() => {
+    scene.visible = !hidden;
+    invalidate();
+  }, [scene, hidden, invalidate]);
 
   useLayoutEffect(() => {
     for (const mesh of info.printZones) mesh.visible = showPrintZones;

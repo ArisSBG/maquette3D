@@ -8,6 +8,7 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
 import type { ImageLayer, Layer, MockupConfig, PrintZoneSpec, TextLayer, ZoneDesign } from "@/lib/schemas/mockup-config";
+import type { UvLayoutData } from "@/lib/uv-layout/compute";
 
 export interface ConfiguratorInit {
   zones: PrintZoneSpec[];
@@ -22,15 +23,27 @@ export interface ConfiguratorInit {
   mockup?: SavedMockup | null;
   /** Calques et options d'une maquette enregistrée */
   config?: MockupConfig | null;
+  /** Patrons UV calculés par le serveur (unités UV), par slug de zone */
+  uvLayouts?: Record<string, UvLayoutData>;
 }
 
-/** Patron UV d'une zone, calculé à partir du modèle 3D (en mm, repère de la zone). */
+/** Patron serveur (unités UV) → patron en mm de la zone. */
+function toMmLayout(zone: PrintZoneSpec, data: UvLayoutData): UvLayout {
+  const w = zone.widthMm;
+  const h = zone.heightMm;
+  return {
+    outline: data.outline.map((poly) => poly.map((ring) => ring.map((v, i) => (i % 2 === 0 ? v * w : v * h)))),
+    islands: data.islands.map((i) => ({ x: i.x * w, y: i.y * h, w: i.w * w, h: i.h * h })),
+    upRotation: data.upRotation,
+    mirror: data.mirror,
+  };
+}
+
+/** Patron UV d'une zone (en mm, repère de la zone), calculé par le serveur à partir du modèle 3D. */
 export interface UvLayout {
-  /** Triangles du patron : x0,y0,x1,y1,x2,y2 … en mm */
-  triangles: Float32Array;
-  /** Bords des pièces : x0,y0,x1,y1 … en mm */
-  edges: Float32Array;
-  /** Pièces (îlots), de la plus grande à la plus petite */
+  /** Contours des pièces : polygones (anneau extérieur puis trous), anneaux à plat x0,y0,x1,y1… en mm */
+  outline: number[][][];
+  /** Pièces (îlots), la principale (devant du produit) en premier */
   islands: { x: number; y: number; w: number; h: number }[];
   /**
    * Rotation d'affichage du gabarit (degrés) pour que le haut du produit soit en haut de l'écran :
@@ -96,7 +109,6 @@ interface ConfiguratorState {
   centerLayer: (id: string, axis: "x" | "y" | "both") => void;
   bumpImages: () => void;
   markSaved: (mockup: SavedMockup, config: MockupConfig) => void;
-  setUvLayout: (slug: string, layout: UvLayout) => void;
   addToLibrary: (item: LibraryItem, image: RegisteredImage) => void;
   /** Pose une image de la bibliothèque sur la zone active */
   placeFromLibrary: (key: string) => void;
@@ -178,7 +190,7 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         mockup: init.mockup ?? null,
         savedConfig: init.mockup && init.config ? init.config : null,
         imagesVersion: 0,
-        uvLayouts: {},
+        uvLayouts: Object.fromEntries(init.zones.flatMap((z) => (init.uvLayouts?.[z.slug] ? [[z.slug, toMmLayout(z, init.uvLayouts[z.slug]!)]] : []))),
         library: [],
         tool: "select",
         view: { zoom: 1, panX: 0, panY: 0 },
@@ -192,7 +204,6 @@ export function createConfiguratorStore(init: ConfiguratorInit) {
         toggleSnap: () => set((s) => ({ snap: !s.snap })),
         bumpImages: () => set((s) => ({ imagesVersion: s.imagesVersion + 1 })),
         markSaved: (mockup, config) => set({ mockup, savedConfig: config }),
-        setUvLayout: (slug, layout) => set((s) => ({ uvLayouts: { ...s.uvLayouts, [slug]: layout } })),
         addToLibrary: (item, image) => {
           libraryImages.set(item.key, image);
           set((s) => ({ library: [item, ...s.library.filter((x) => x.key !== item.key)] }));

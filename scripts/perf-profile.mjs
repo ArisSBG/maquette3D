@@ -1,13 +1,15 @@
 // Profil CPU (usage : node scripts/perf-profile.mjs <url>) : fonctions les plus coûteuses
 // pendant le chargement du configurateur puis pendant 10 déplacements au clavier.
-import { chromium } from "@playwright/test";
+import { chromium, devices } from "@playwright/test";
 
 const url = process.argv[2] ?? "http://localhost:3000/produit/t-shirt-col-rond";
 const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || undefined });
-const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+const mobile = process.argv.includes("--mobile");
+const page = await (await browser.newContext(mobile ? devices["Pixel 7"] : { viewport: { width: 1440, height: 900 } })).newPage();
 const cdp = await page.context().newCDPSession(page);
+if (mobile) await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
 
-function top(profile, n = 25) {
+function top(profile, n = 35) {
   const byId = new Map(profile.nodes.map((x) => [x.id, x]));
   const self = new Map();
   const dt = profile.timeDeltas;
@@ -33,8 +35,11 @@ await page.waitForTimeout(3000);
 let { profile } = await cdp.send("Profiler.stop");
 console.log("=== CHARGEMENT ===\n" + top(profile).join("\n"));
 
+await cdp.send("Profiler.start");
 await page.getByRole("button", { name: "Ajouter un texte" }).locator("visible=true").first().click();
-await page.waitForTimeout(1500);
+await page.waitForTimeout(2500);
+({ profile } = await cdp.send("Profiler.stop"));
+console.log("=== AJOUT D'UN TEXTE ===\n" + top(profile).join("\n"));
 await page.getByTestId("zone-editor").focus().catch(() => {});
 await cdp.send("Profiler.start");
 for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");

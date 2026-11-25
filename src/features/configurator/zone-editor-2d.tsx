@@ -51,35 +51,24 @@ function islandAt(layout: UvLayout | undefined, x: number, y: number) {
   return layout?.islands.find((i) => x >= i.x && x <= i.x + i.w && y >= i.y && y <= i.y + i.h);
 }
 
-/** Chemin des pièces du patron en mm (mis en cache : jusqu'à 50 000 triangles). */
-const pathCache = new WeakMap<UvLayout, { fill: Path2D; edges: Path2D }>();
+/**
+ * Chemin des pièces du patron en mm, à partir des contours calculés par le serveur (quelques
+ * polygones au lieu de milliers de triangles : construit, rempli et découpé bien plus vite).
+ */
+const pathCache = new WeakMap<UvLayout, { fill: Path2D }>();
 function layoutPaths(layout: UvLayout) {
   let cached = pathCache.get(layout);
   if (!cached) {
     const fill = new Path2D();
-    const t = layout.triangles;
-    for (let i = 0; i < t.length; i += 6) {
-      const [x0, y0, x1, y1, x2, y2] = [t[i]!, t[i + 1]!, t[i + 2]!, t[i + 3]!, t[i + 4]!, t[i + 5]!];
-      // Tous les triangles dans le même sens : sinon, sur un modèle à double paroi, les faces intérieures
-      // (sens inverse) annulent les faces extérieures au remplissage et la pièce apparaît trouée.
-      const ccw = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0) > 0;
-      fill.moveTo(x0, y0);
-      if (ccw) {
-        fill.lineTo(x1, y1);
-        fill.lineTo(x2, y2);
-      } else {
-        fill.lineTo(x2, y2);
-        fill.lineTo(x1, y1);
+    for (const polygon of layout.outline) {
+      for (const ring of polygon) {
+        if (ring.length < 6) continue;
+        fill.moveTo(ring[0]!, ring[1]!);
+        for (let i = 2; i < ring.length; i += 2) fill.lineTo(ring[i]!, ring[i + 1]!);
+        fill.closePath();
       }
-      fill.closePath();
     }
-    const edges = new Path2D();
-    const e = layout.edges;
-    for (let i = 0; i < e.length; i += 4) {
-      edges.moveTo(e[i]!, e[i + 1]!);
-      edges.lineTo(e[i + 2]!, e[i + 3]!);
-    }
-    cached = { fill, edges };
+    cached = { fill };
     pathCache.set(layout, cached);
   }
   return cached;
@@ -153,14 +142,22 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
   const scale = fit * view.zoom;
   const map = useMemo(() => makeMapping(content, size, view, scale, rotation, mirror), [content, size, view, scale, rotation, mirror]);
 
+  // Tracés des pièces : calculés une fois par patron (des milliers de triangles), pas à chaque dessin.
+  // Path2D n'existe que dans le navigateur (pas pendant le rendu serveur).
+  const paths = useMemo(() => (typeof Path2D !== "undefined" && layout && layout.outline.length > 0 ? layoutPaths(layout) : null), [layout]);
+
   // Dessin : plan de travail, pièces (couleur du support), design découpé aux pièces, contours.
+  // Au plus un dessin par image affichée : un glisser rapide ne fait pas s'empiler les redessins.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !zone || scale === 0) return;
-    const pendingPattern = !layout && zone.meshName.split(",").some((n) => !n.trim().startsWith("print_zone_"));
+    const frame = requestAnimationFrame(() => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(size.w * dpr);
-    canvas.height = Math.round(size.h * dpr);
+    // Réaffecter width/height réalloue la mémoire du canvas : seulement quand la taille change.
+    const w = Math.round(size.w * dpr);
+    const h = Math.round(size.h * dpr);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -172,12 +169,10 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     ctx.scale(scale, scale);
     ctx.translate(-map.cx, -map.cy);
 
-    const paths = layout && layout.triangles.length > 0 ? layoutPaths(layout) : null;
     const sheet = new Path2D();
     sheet.rect(0, 0, zone.widthMm, zone.heightMm);
     const pieces = paths?.fill ?? sheet;
 
-    if (pendingPattern) return; // on n'affiche pas une feuille vide trompeuse
     // Contour des pièces : on trace tous les triangles en trait épais, puis on remplit par-dessus.
     // Seule la moitié extérieure du trait reste visible : c'est le bord de la pièce. Plus robuste que
     // la recherche des bords libres, qui échoue sur les modèles à double paroi (intérieur + extérieur).
@@ -214,7 +209,9 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
         ctx.setLineDash([]);
       }
     }
-  }, [zone, design, layout, scale, map, rotation, mirror, size, supportHex, imagesVersion, preview]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [zone, design, layout, paths, scale, map, rotation, mirror, size, supportHex, imagesVersion, preview]);
 
   const toMm = useCallback(
     (e: { clientX: number; clientY: number }) => {
@@ -428,7 +425,6 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
     mirrorRef.current = mirror;
   }, [rotation, mirror]);
   // Surface du produit (pas un patch print_zone_*) : le patron arrive avec le modèle 3D.
-  const awaitingPattern = !!zone && !layout && zone.meshName.split(",").some((n) => !n.trim().startsWith("print_zone_"));
 
   return (
     <div
@@ -451,11 +447,6 @@ export function ZoneEditor2D({ className, onReplaceImage }: { className?: string
             role="img"
             aria-label={`Patron « ${zone.name} », ${zone.widthMm} × ${zone.heightMm} mm`}
           />
-          {awaitingPattern ? (
-            <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-muted-foreground" role="status">
-              Chargement du patron…
-            </p>
-          ) : null}
           {guides.x !== null || guides.y !== null ? (
             <svg aria-hidden className="pointer-events-none absolute inset-0" width={size.w} height={size.h}>
               {guides.x !== null ? <GuideLine a={map.toScreen(guides.x, -1e5)} b={map.toScreen(guides.x, 1e5)} /> : null}

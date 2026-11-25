@@ -34,7 +34,6 @@ test("back office : créer une catégorie, y ranger un produit avec sa photo, fi
   await page.getByRole("button", { name: "Créer", exact: true }).click();
   await expect(page.locator("select#categoryId")).toHaveValue(/.+/);
   await page.locator("select#categoryId").selectOption({ label: catName });
-  await page.getByLabel("Prix de base (FCFA)").fill("1500");
   await page.getByRole("button", { name: "Créer et continuer" }).click();
   await expect(page).toHaveURL(/onglet=modele/, { timeout: 30_000 });
 

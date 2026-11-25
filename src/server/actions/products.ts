@@ -13,6 +13,7 @@ import { writeAudit } from "@/server/audit";
 import { requireAction } from "@/server/auth-guard";
 import { db } from "@/server/db";
 import { publicationBlockers } from "@/server/queries/admin-products";
+import { warmUvLayouts } from "@/server/uv-layout";
 
 export interface ActionState {
   ok?: boolean;
@@ -104,6 +105,8 @@ export async function saveZone(productId: string, input: unknown): Promise<Actio
     throw e;
   }
   await writeAudit({ userId: user.id, action: id ? "zone.update" : "zone.create", entity: "Product", entityId: productId, diff: data });
+  // Nouveau mesh de zone : patron recalculé maintenant plutôt qu'au premier client.
+  await warmUvLayouts(productId);
   const p = await db.product.findUnique({ where: { id: productId }, select: { slug: true } });
   revalidateProduct(productId, p?.slug);
   return { ok: true };

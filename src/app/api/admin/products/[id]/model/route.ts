@@ -4,6 +4,7 @@ import { writeAudit } from "@/server/audit";
 import { AuthorizationError, requireAction } from "@/server/auth-guard";
 import { db } from "@/server/db";
 import { processModelSource, storeModelSource } from "@/server/models";
+import { warmUvLayouts } from "@/server/uv-layout";
 
 // Optimisation d'un GLB : quelques secondes au plus pour un modèle raisonnable.
 export const maxDuration = 120;
@@ -72,6 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         createdZones++;
       }
     }
+
+    // Patrons UV calculés tout de suite (le premier client n'aura pas à attendre).
+    await warmUvLayouts(product.id);
 
     await writeAudit({
       userId,

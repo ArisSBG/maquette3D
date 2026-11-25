@@ -52,6 +52,7 @@ export function Configurator({
   const init = useMemo(
     () => ({
       zones: product.zones,
+      uvLayouts: product.uvLayouts,
       colorId: defaultColor?.id ?? null,
       options: Object.fromEntries(
         product.options.flatMap((o) => {
