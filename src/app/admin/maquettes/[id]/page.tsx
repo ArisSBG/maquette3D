@@ -5,6 +5,7 @@ import { ChevronLeft, Download, ExternalLink, FileArchive, ImageOff, Type, Image
 import { MockupStatusSelect } from "@/components/admin/mockup-status-select";
 import { Button } from "@/components/ui/button";
 import { Configurator } from "@/features/configurator/configurator";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { QUOTE_STATUS_LABELS, VIEW_ANGLE_LABELS } from "@/lib/schemas/enums";
 import { requirePage } from "@/server/auth-guard";
@@ -161,8 +162,12 @@ export default async function MockupAdminPage({ params }: { params: Promise<{ id
               ))}
               <dt className="text-muted-foreground">Quantité</dt>
               <dd className="tabular font-medium">{m.quantity}</dd>
-              <dt className="text-muted-foreground">Prix indicatif</dt>
-              <dd className="tabular font-medium">{m.indicativePrice != null ? formatFcfa(m.indicativePrice) : "—"}</dd>
+              {FEATURES.pricing ? (
+                <>
+                  <dt className="text-muted-foreground">Prix indicatif</dt>
+                  <dd className="tabular font-medium">{m.indicativePrice != null ? formatFcfa(m.indicativePrice) : "—"}</dd>
+                </>
+              ) : null}
               {m.customerName ? (
                 <>
                   <dt className="text-muted-foreground">Client</dt>
@@ -192,7 +197,7 @@ export default async function MockupAdminPage({ params }: { params: Promise<{ id
                 </ul>
               )}
             </div>
-            {m.quotes.length > 0 ? (
+            {FEATURES.quotes && m.quotes.length > 0 ? (
               <div>
                 <h3 className="mb-1.5 font-medium">Demandes liées</h3>
                 <ul className="space-y-1">

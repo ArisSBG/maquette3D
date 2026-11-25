@@ -4,6 +4,7 @@ import { Box, Plus, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { optimizeReportSchema } from "@/lib/assets/report";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { PRODUCT_STATUS_LABELS, type ProductStatus } from "@/lib/schemas/enums";
 import { cn } from "@/lib/utils";
@@ -85,7 +86,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <th className="px-4 py-3 font-semibold">Produit</th>
                 <th className="hidden px-4 py-3 font-semibold md:table-cell">Modèle 3D</th>
                 <th className="hidden px-4 py-3 font-semibold sm:table-cell">Zones</th>
-                <th className="hidden px-4 py-3 text-right font-semibold lg:table-cell">Prix de base</th>
+                {FEATURES.pricing ? <th className="hidden px-4 py-3 text-right font-semibold lg:table-cell">Prix de base</th> : null}
                 <th className="px-4 py-3 font-semibold">Statut</th>
               </tr>
             </thead>
@@ -115,7 +116,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       <span className="tabular">{p._count.zones}</span>
                       {p.zones.length > 0 ? <span className="ml-2 text-xs text-amber-700">{p.zones.length} à vérifier</span> : null}
                     </td>
-                    <td className="tabular hidden px-4 py-3 text-right lg:table-cell">{formatFcfa(p.basePrice)}</td>
+                    {FEATURES.pricing ? <td className="tabular hidden px-4 py-3 text-right lg:table-cell">{formatFcfa(p.basePrice)}</td> : null}
                     <td className="px-4 py-3">
                       <Badge variant={STATUS_VARIANT[p.status]}>{PRODUCT_STATUS_LABELS[p.status]}</Badge>
                     </td>

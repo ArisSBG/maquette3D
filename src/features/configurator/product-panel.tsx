@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { contrastInk, isLight } from "@/lib/color";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { priceForConfig } from "@/lib/pricing/for-config";
 import { cn } from "@/lib/utils";
@@ -72,7 +73,7 @@ export function OptionsPicker({ product }: { product: ConfiguratorProduct }) {
                   )}
                 >
                   {v.label}
-                  {v.priceModifier > 0 ? <span className={cn("ml-1 text-xs font-medium", active ? "text-white/75" : "text-muted-foreground")}>+{formatFcfa(v.priceModifier)}</span> : null}
+                  {FEATURES.pricing && v.priceModifier > 0 ? <span className={cn("ml-1 text-xs font-medium", active ? "text-white/75" : "text-muted-foreground")}>+{formatFcfa(v.priceModifier)}</span> : null}
                 </button>
               );
             })}
@@ -116,11 +117,12 @@ export function QuantityAndPrice({ product }: { product: ConfiguratorProduct }) 
         </div>
         {price.belowMinimum ? (
           <p className="mt-2 text-xs text-amber-800">
-            Minimum de commande : {product.minQuantity} pièces. Le prix est calculé sur {product.minQuantity}.
+            Minimum de commande : {product.minQuantity} pièces.
           </p>
         ) : null}
       </div>
 
+      {FEATURES.pricing ? (
       <div className="rounded-xl bg-brand p-4 text-white" aria-live="polite">
         <p className="text-sm text-white/75">Prix indicatif</p>
         <p className="tabular text-3xl font-extrabold">{formatFcfa(price.total)}</p>
@@ -131,6 +133,7 @@ export function QuantityAndPrice({ product }: { product: ConfiguratorProduct }) 
         {price.setupFee > 0 ? <p className="tabular text-xs text-white/70">dont {formatFcfa(price.setupFee)} de frais de préparation</p> : null}
         <p className="mt-2 text-xs text-white/65">Prix indicatif, confirmé lors du devis.</p>
       </div>
+      ) : null}
     </div>
   );
 }

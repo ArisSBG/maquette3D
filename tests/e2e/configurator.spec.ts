@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-test("configurateur : un texte ajouté au gabarit est compté sur la zone et le prix s'affiche", async ({ page }) => {
+test("configurateur : un texte ajouté au gabarit est compté sur la zone, sans prix affiché", async ({ page }) => {
   await page.goto("/produit/t-shirt-col-rond");
   await expect(page.getByTestId("zone-editor")).toBeVisible();
-  await expect(page.getByText("Prix indicatif").locator("visible=true").first()).toBeVisible();
+  // Prix désactivés pour le moment (FEATURES.pricing)
+  await expect(page.getByText("Prix indicatif")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Ajouter un texte" }).click();
   await expect(page.getByText("Élément sélectionné")).toBeVisible();

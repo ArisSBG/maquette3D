@@ -4,6 +4,7 @@ import { ImageOff, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { MOCKUP_STATUS_LABELS, mockupStatusSchema, type MockupStatus } from "@/lib/schemas/enums";
 import { cn } from "@/lib/utils";
@@ -94,7 +95,7 @@ export default async function MockupsPage({ searchParams }: { searchParams: Prom
                 <div className="space-y-1 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="tabular font-semibold text-brand-900">{m.reference}</p>
-                    {m.indicativePrice != null ? <p className="tabular text-sm font-semibold">{formatFcfa(m.indicativePrice)}</p> : null}
+                    {FEATURES.pricing && m.indicativePrice != null ? <p className="tabular text-sm font-semibold">{formatFcfa(m.indicativePrice)}</p> : null}
                   </div>
                   <p className="truncate text-sm text-muted-foreground">
                     {m.product.name}

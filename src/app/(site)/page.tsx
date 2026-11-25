@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Box, MessageCircle, MousePointerClick, Palette, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { db } from "@/server/db";
 import { publicUrl } from "@/server/storage";
@@ -29,7 +30,7 @@ async function getCatalogue() {
 const STEPS = [
   { icon: MousePointerClick, title: "Choisissez un produit", text: "T-shirt, mug, carte de visite, kakémono…" },
   { icon: Upload, title: "Placez votre visuel", text: "PNG, JPG ou SVG, posé sur le patron du produit à l'échelle réelle." },
-  { icon: Palette, title: "Couleurs et options", text: "Le prix indicatif se met à jour en direct." },
+  { icon: Palette, title: "Couleurs et options", text: "Choisissez la couleur du support et voyez le rendu aussitôt." },
   { icon: MessageCircle, title: "Téléchargez ou partagez", text: "Les 4 vues en images, ou le lien de la maquette avec sa référence." },
 ] as const;
 
@@ -110,10 +111,12 @@ export default async function HomePage() {
                         </div>
                         <div className="space-y-1 p-3">
                           <p className="line-clamp-1 font-bold">{p.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            dès <span className="tabular font-bold text-danger">{formatFcfa(p.basePrice)}</span>
-                            {p.minQuantity > 1 ? ` · min. ${p.minQuantity}` : ""}
-                          </p>
+                          {FEATURES.pricing ? (
+                            <p className="text-xs text-muted-foreground">
+                              dès <span className="tabular font-bold text-danger">{formatFcfa(p.basePrice)}</span>
+                              {p.minQuantity > 1 ? ` · min. ${p.minQuantity}` : ""}
+                            </p>
+                          ) : null}
                         </div>
                       </Link>
                     </li>

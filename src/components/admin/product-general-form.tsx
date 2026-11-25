@@ -6,6 +6,7 @@ import { Check, Loader2, Plus, X } from "lucide-react";
 import { quickCreateCategory } from "@/server/actions/categories";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FEATURES } from "@/lib/features";
 import { slugify } from "@/lib/schemas/product";
 import type { ActionState } from "@/server/actions/products";
 import { Field } from "./field";
@@ -70,9 +71,13 @@ export function ProductGeneralForm({
       </Field>
       <CategoryField categories={categories} initial={initial?.categoryId ?? ""} error={err.categoryId} />
       <div className="grid grid-cols-2 gap-3">
-        <Field id="basePrice" label="Prix de base (FCFA)" error={err.basePrice}>
-          <Input id="basePrice" name="basePrice" type="number" inputMode="numeric" min={0} step={1} defaultValue={initial?.basePrice ?? ""} required className="tabular" />
-        </Field>
+        {FEATURES.pricing ? (
+          <Field id="basePrice" label="Prix de base (FCFA)" error={err.basePrice}>
+            <Input id="basePrice" name="basePrice" type="number" inputMode="numeric" min={0} step={1} defaultValue={initial?.basePrice ?? ""} required className="tabular" />
+          </Field>
+        ) : (
+          <input type="hidden" name="basePrice" value={initial?.basePrice ?? 0} />
+        )}
         <Field id="minQuantity" label="Quantité min." error={err.minQuantity}>
           <Input id="minQuantity" name="minQuantity" type="number" inputMode="numeric" min={1} step={1} defaultValue={initial?.minQuantity ?? 1} required className="tabular" />
         </Field>

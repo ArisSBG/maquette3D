@@ -35,7 +35,7 @@ test("mauvais mot de passe : message d'erreur", async ({ page }) => {
 test("un worker voit le tableau de bord sans les sections réservées", async ({ page }) => {
   await login(page, WORKER);
   await expect(page.getByRole("heading", { name: /Bonjour/ })).toBeVisible();
-  await expect(page.getByText("Devis par statut")).toBeVisible();
+  await expect(page.getByText("Dernières maquettes")).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Back office" }).locator("visible=true");
   await expect(nav.getByText("Produits 3D")).toHaveCount(0);
   await expect(nav.getByText("Utilisateurs")).toHaveCount(0);

@@ -5,6 +5,7 @@ import { signOut } from "@/auth";
 import { AdminNav, type AdminNavItem } from "@/components/admin/admin-nav";
 import { Logo } from "@/components/site/logo";
 import { Button } from "@/components/ui/button";
+import { FEATURES } from "@/lib/features";
 import { can, type Action } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/schemas/enums";
 import { getStaffUser } from "@/server/auth-guard";
@@ -33,7 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user) redirect("/connexion");
 
   // Les entrées sont filtrées selon le rôle ; chaque page revérifie quand même ses droits.
-  const items: AdminNavItem[] = NAV.filter((n) => can(user, n.action)).map(({ key, href, label, soon }) => ({ key, href, label, soon }));
+  const items: AdminNavItem[] = NAV.filter((n) => can(user, n.action) && (n.key !== "quotes" || FEATURES.quotes)).map(({ key, href, label, soon }) => ({ key, href, label, soon }));
 
   const userBlock = (
     <div className="flex items-center justify-between gap-3">

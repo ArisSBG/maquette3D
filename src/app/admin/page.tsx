@@ -1,96 +1,95 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatFcfa } from "@/lib/money";
-import { QUOTE_CHANNEL_LABELS, QUOTE_STATUS_LABELS, QUOTE_STATUS_ORDER, type QuoteStatus } from "@/lib/schemas/enums";
+import { MOCKUP_STATUS_LABELS, type MockupStatus } from "@/lib/schemas/enums";
 import { requirePage } from "@/server/auth-guard";
 import { db } from "@/server/db";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
-const STATUS_BADGE: Record<QuoteStatus, "info" | "warning" | "default" | "success" | "destructive" | "muted"> = {
-  NEW: "info",
-  IN_PROGRESS: "warning",
-  QUOTE_SENT: "default",
-  ACCEPTED: "success",
-  REJECTED: "destructive",
-  DELIVERED: "muted",
-};
+const STATUSES: MockupStatus[] = ["DRAFT", "EXPORTED", "DELIVERED"];
+const STATUS_BADGE: Record<MockupStatus, "muted" | "info" | "success"> = { DRAFT: "muted", EXPORTED: "info", DELIVERED: "success" };
 
 async function getStats() {
-  const [byStatus, mockupCount, mockupsWithQuote, topProducts, recentQuotes] = await Promise.all([
-    db.quoteRequest.groupBy({ by: ["status"], _count: { _all: true } }),
-    db.mockup.count(),
-    db.mockup.count({ where: { quotes: { some: {} } } }),
+  const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+  const [byStatus, lastWeek, products, topProducts, recent] = await Promise.all([
+    db.mockup.groupBy({ by: ["status"], _count: { _all: true } }),
+    db.mockup.count({ where: { createdAt: { gte: weekAgo } } }),
+    db.product.groupBy({ by: ["status"], _count: { _all: true } }),
     db.product.findMany({
       where: { mockups: { some: {} } },
       select: { id: true, name: true, _count: { select: { mockups: true } } },
       orderBy: { mockups: { _count: "desc" } },
       take: 5,
     }),
-    db.quoteRequest.findMany({
-      orderBy: { createdAt: "desc" },
+    db.mockup.findMany({
+      orderBy: { updatedAt: "desc" },
       take: 6,
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        status: true,
-        channel: true,
-        indicativePrice: true,
-        createdAt: true,
-        mockup: { select: { reference: true } },
-      },
+      select: { id: true, reference: true, status: true, updatedAt: true, product: { select: { name: true } } },
     }),
   ]);
-
-  const counts = Object.fromEntries(QUOTE_STATUS_ORDER.map((s) => [s, 0])) as Record<QuoteStatus, number>;
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<MockupStatus, number>;
   for (const row of byStatus) counts[row.status] = row._count._all;
-  const conversion = mockupCount > 0 ? Math.round((mockupsWithQuote / mockupCount) * 100) : 0;
-  return { counts, mockupCount, mockupsWithQuote, conversion, topProducts, recentQuotes };
+  const published = products.find((p) => p.status === "PUBLISHED")?._count._all ?? 0;
+  const totalProducts = products.reduce((a, p) => a + p._count._all, 0);
+  return { counts, total: Object.values(counts).reduce((a, b) => a + b, 0), lastWeek, published, totalProducts, topProducts, recent };
 }
 
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Ouagadougou" });
 
 export default async function DashboardPage() {
   const user = await requirePage("dashboard.view");
-  const { counts, mockupCount, mockupsWithQuote, conversion, topProducts, recentQuotes } = await getStats();
+  const s = await getStats();
+  const tiles = [
+    { label: "Maquettes", value: s.total, hint: `${s.lastWeek} cette semaine` },
+    ...STATUSES.map((st) => ({ label: MOCKUP_STATUS_LABELS[st], value: s.counts[st], hint: null as string | null })),
+    { label: "Produits publiés", value: s.published, hint: `sur ${s.totalProducts}` },
+  ];
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-extrabold text-brand">Bonjour {user.name.split(" ")[0]}</h1>
-        <p className="text-sm text-muted-foreground">Vue d&apos;ensemble des maquettes et des demandes de devis.</p>
+        <p className="text-sm text-muted-foreground">Vue d&apos;ensemble des maquettes créées par les clients.</p>
       </div>
 
-      <section aria-labelledby="quotes-by-status">
-        <h2 id="quotes-by-status" className="mb-3 text-sm font-bold tracking-wider text-muted-foreground uppercase">
-          Devis par statut
-        </h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          {QUOTE_STATUS_ORDER.map((status) => (
-            <li key={status} className="rounded-xl border bg-card p-4">
-              <Badge variant={STATUS_BADGE[status]}>{QUOTE_STATUS_LABELS[status]}</Badge>
-              <p className="tabular mt-3 text-3xl font-extrabold">{counts[status]}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {tiles.map((t) => (
+          <li key={t.label} className="rounded-xl border bg-card p-4">
+            <p className="text-sm text-muted-foreground">{t.label}</p>
+            <p className="tabular mt-1 text-3xl font-extrabold">{t.value}</p>
+            {t.hint ? <p className="tabular text-xs text-muted-foreground">{t.hint}</p> : null}
+          </li>
+        ))}
+      </ul>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Conversion maquette → devis</CardTitle>
-            <CardDescription>Maquettes ayant donné lieu à au moins une demande.</CardDescription>
+            <CardTitle>Dernières maquettes</CardTitle>
+            <CardDescription>Enregistrées ou modifiées récemment.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="tabular text-4xl font-extrabold text-brand">{conversion} %</p>
-            <div className="h-2 overflow-hidden rounded-full bg-muted" role="presentation">
-              <div className="h-full rounded-full bg-select" style={{ width: `${conversion}%` }} />
-            </div>
-            <p className="tabular text-sm text-muted-foreground">
-              {mockupsWithQuote} sur {mockupCount} maquette{mockupCount > 1 ? "s" : ""}
-            </p>
+          <CardContent>
+            {s.recent.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Aucune maquette pour le moment.</p>
+            ) : (
+              <ul className="divide-y">
+                {s.recent.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/admin/maquettes/${m.id}`} className="flex items-center justify-between gap-3 py-2 text-sm hover:text-brand">
+                      <span className="min-w-0">
+                        <span className="tabular block font-semibold">{m.reference}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {m.product.name} · {dateFmt.format(m.updatedAt)}
+                        </span>
+                      </span>
+                      <Badge variant={STATUS_BADGE[m.status]}>{MOCKUP_STATUS_LABELS[m.status]}</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
@@ -100,11 +99,11 @@ export default async function DashboardPage() {
             <CardDescription>Par nombre de maquettes créées.</CardDescription>
           </CardHeader>
           <CardContent>
-            {topProducts.length === 0 ? (
+            {s.topProducts.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aucune maquette pour le moment.</p>
             ) : (
               <ol className="space-y-2">
-                {topProducts.map((p, i) => (
+                {s.topProducts.map((p, i) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="tabular w-4 text-muted-foreground">{i + 1}</span>
@@ -114,37 +113,6 @@ export default async function DashboardPage() {
                   </li>
                 ))}
               </ol>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Dernières demandes</CardTitle>
-            <CardDescription>Site web et WhatsApp.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {recentQuotes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucune demande pour le moment.</p>
-            ) : (
-              <ul className="divide-y">
-                {recentQuotes.map((q) => (
-                  <li key={q.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{q.name ?? q.phone ?? "Client WhatsApp"}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {q.mockup?.reference ?? "—"} · {QUOTE_CHANNEL_LABELS[q.channel]} · {dateFmt.format(q.createdAt)}
-                      </p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <Badge variant={STATUS_BADGE[q.status]}>{QUOTE_STATUS_LABELS[q.status]}</Badge>
-                      {q.indicativePrice != null ? (
-                        <span className="tabular text-xs font-semibold">{formatFcfa(q.indicativePrice)}</span>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
             )}
           </CardContent>
         </Card>

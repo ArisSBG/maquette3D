@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Logo inverted className="relative" />
         <div className="relative space-y-3">
           <p className="text-3xl leading-tight font-extrabold">Back office</p>
-          <p className="max-w-sm text-white/75">Produits 3D, zones d&apos;impression, maquettes clients et suivi des devis.</p>
+          <p className="max-w-sm text-white/75">Produits 3D, zones d&apos;impression, catégories et maquettes clients.</p>
         </div>
       </section>
       <section className="flex items-center justify-center px-4 py-12">

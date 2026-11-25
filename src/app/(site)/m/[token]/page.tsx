@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Configurator } from "@/features/configurator/configurator";
 import { BRAND } from "@/lib/brand";
+import { FEATURES } from "@/lib/features";
 import { formatFcfa } from "@/lib/money";
 import { MOCKUP_STATUS_LABELS } from "@/lib/schemas/enums";
 import { currentGuestHash } from "@/server/guest";
@@ -66,7 +67,7 @@ export default async function SharedMockupPage({ params }: Params) {
         </h1>
         <p className="text-sm text-muted-foreground">
           {m.product.name} · {MOCKUP_STATUS_LABELS[m.status]}
-          {m.indicativePrice != null ? (
+          {FEATURES.pricing && m.indicativePrice != null ? (
             <>
               {" "}
               · <span className="tabular font-bold text-danger">{formatFcfa(m.indicativePrice)}</span>
