@@ -147,8 +147,8 @@ const PRODUCTS: DemoProduct[] = [
   },
 ];
 
-async function seedUsers() {
-  for (const u of TEST_USERS) {
+async function seedUsers(withTestUsers: boolean) {
+  for (const u of withTestUsers ? TEST_USERS : []) {
     const passwordHash = await bcrypt.hash(u.password, 12);
     await db.user.upsert({
       where: { email: u.email },
@@ -299,13 +299,25 @@ async function seedDemoQuotes() {
   }
 }
 
+/**
+ * Interrupteurs (par défaut : tout, pour le développement) :
+ * - SEED_TEST_USERS=false : pas de comptes de test (mots de passe connus) — OBLIGATOIRE en production ;
+ * - SEED_DEMO=false : pas de catalogue de démonstration (produits, modèles, demandes fictives).
+ * Le compte administrateur (DEFAULT_ADMIN_*) et les réglages sont toujours créés.
+ */
+const flag = (name: string) => process.env[name] !== "false";
+
 async function main() {
-  await seedUsers();
-  await seedCatalogue();
-  await seedModels();
+  const testUsers = flag("SEED_TEST_USERS");
+  const demo = flag("SEED_DEMO");
+  await seedUsers(testUsers);
+  if (demo) {
+    await seedCatalogue();
+    await seedModels();
+  }
   await seedSettings();
-  await seedDemoQuotes();
-  console.log("Seed terminé : 3 comptes de test, %d produits.", PRODUCTS.length);
+  if (demo && testUsers) await seedDemoQuotes(); // les demandes fictives sont rattachées au compte opérateur de test
+  console.log("Seed terminé : %s, %s.", testUsers ? "3 comptes de test" : "sans compte de test", demo ? `${PRODUCTS.length} produits de démonstration` : "sans catalogue de démonstration");
 }
 
 main()

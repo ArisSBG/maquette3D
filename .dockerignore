@@ -1,0 +1,15 @@
+# Jamais dans l'image : secrets, dépendances et sorties locales (recréées dans le conteneur)
+.env
+.env.*
+!.env.example
+deploy/.env
+node_modules
+.next
+src/generated
+coverage
+playwright-report
+test-results
+*.tsbuildinfo
+.git
+.claude
+.vscode

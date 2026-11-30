@@ -115,6 +115,12 @@ ou `E2E_CHANNEL=chrome pnpm test:e2e` pour utiliser le Chrome installé.
 - **Cloudflare R2 en production** : autoriser en CORS l'origine du site (méthodes GET et PUT) sur les deux buckets,
   sinon le navigateur ne peut pas relire les logos et les vues.
 
+## Mise en production
+
+Voir **[DEPLOIEMENT.md](DEPLOIEMENT.md)** : VPS Ubuntu + Docker (site, PostgreSQL, MinIO, HTTPS automatique par Caddy),
+fichiers dans `deploy/` (`docker-compose.yml`, `Caddyfile`, `.env.example`, `sauvegarde.sh`) et `Dockerfile` à la racine.
+En production, le seed ne crée jamais les comptes de test (`SEED_TEST_USERS=false`).
+
 ## Sécurité (résumé)
 
 - Chaque page, Server Action et route admin revérifie l'utilisateur **en base** et ses droits (`src/lib/permissions.ts`,

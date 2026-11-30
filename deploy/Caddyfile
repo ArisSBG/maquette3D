@@ -1,0 +1,23 @@
+# HTTPS automatique : Caddy obtient et renouvelle seul les certificats Let's Encrypt,
+# dès que les deux sous-domaines pointent vers ce serveur (enregistrements DNS A).
+{
+	email {$ACME_EMAIL}
+}
+
+# Le site
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+	header {
+		-Server
+	}
+}
+
+# Les fichiers : modèles 3D et photos (public), logos et vues des clients (liens signés, privés).
+# L'en-tête Host est transmis tel quel : il fait partie de la signature des liens privés.
+{$FILES_DOMAIN} {
+	reverse_proxy minio:9000
+	header {
+		-Server
+	}
+}

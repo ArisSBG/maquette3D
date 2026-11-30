@@ -16,15 +16,33 @@ function env(name: string): string {
 }
 
 let client: S3Client | undefined;
+let publicClient: S3Client | undefined;
 
-export function s3(): S3Client {
-  client ??= new S3Client({
-    endpoint: env("S3_ENDPOINT"),
+function makeClient(endpoint: string) {
+  return new S3Client({
+    endpoint,
     region: process.env.S3_REGION ?? "auto",
     forcePathStyle: process.env.S3_FORCE_PATH_STYLE !== "false",
     credentials: { accessKeyId: env("S3_ACCESS_KEY_ID"), secretAccessKey: env("S3_SECRET_ACCESS_KEY") },
   });
+}
+
+/** Client des échanges serveur ↔ stockage (en production : adresse interne, ex. http://minio:9000). */
+export function s3(): S3Client {
+  client ??= makeClient(env("S3_ENDPOINT"));
   return client;
+}
+
+/**
+ * Client qui signe les URLs données au navigateur : elles doivent porter l'adresse PUBLIQUE du
+ * stockage (S3_PUBLIC_ENDPOINT, ex. https://fichiers.maquette.exemple.bf), la signature couvrant l'hôte.
+ * Sans S3_PUBLIC_ENDPOINT (développement), même adresse que le serveur.
+ */
+function presigner(): S3Client {
+  const endpoint = process.env.S3_PUBLIC_ENDPOINT;
+  if (!endpoint) return s3();
+  publicClient ??= makeClient(endpoint);
+  return publicClient;
 }
 
 export function bucketName(bucket: Bucket): string {
@@ -79,7 +97,7 @@ export function publicUrl(key: string): string {
 /** URL de lecture temporaire d'un objet privé (5 minutes par défaut). */
 export function signedDownloadUrl(key: string, opts: { expiresIn?: number; filename?: string } = {}): Promise<string> {
   return getSignedUrl(
-    s3(),
+    presigner(),
     new GetObjectCommand({
       Bucket: bucketName("PRIVATE"),
       Key: key,
@@ -91,5 +109,5 @@ export function signedDownloadUrl(key: string, opts: { expiresIn?: number; filen
 
 /** URL d'envoi direct navigateur → bucket privé (le type et la taille sont revérifiés après l'envoi). */
 export function signedUploadUrl(key: string, contentType: string, expiresIn = 300): Promise<string> {
-  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucketName("PRIVATE"), Key: key, ContentType: contentType }), { expiresIn });
+  return getSignedUrl(presigner(), new PutObjectCommand({ Bucket: bucketName("PRIVATE"), Key: key, ContentType: contentType }), { expiresIn });
 }

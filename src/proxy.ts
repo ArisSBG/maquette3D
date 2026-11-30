@@ -8,6 +8,7 @@ const { auth } = NextAuth(authConfig);
 const storageOrigins = [
   originOf(process.env.S3_PUBLIC_BASE_URL),
   originOf(process.env.S3_ENDPOINT),
+  originOf(process.env.S3_PUBLIC_ENDPOINT),
 ];
 
 /**

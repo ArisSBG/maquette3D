@@ -1,0 +1,150 @@
+# Production de Maquette sur un VPS : site, base de données, stockage des fichiers, HTTPS.
+# Toutes les commandes se lancent depuis ce dossier (deploy/) ; voir DEPLOIEMENT.md.
+# Les valeurs ${...} viennent de deploy/.env (copie de .env.example remplie sur le serveur).
+name: maquette
+
+services:
+  # HTTPS automatique (certificats Let's Encrypt) et répartition vers le site et le stockage.
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_started
+
+  app:
+    build:
+      context: ..
+      target: runner
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+    image: maquette-app:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://maquette:${POSTGRES_PASSWORD}@postgres:5432/maquette?schema=public
+      AUTH_URL: https://${SITE_DOMAIN}
+      NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+      AUTH_TRUST_HOST: "true"
+      # Le serveur parle au stockage en interne ; les liens donnés au navigateur portent l'adresse publique.
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: https://${FILES_DOMAIN}
+      S3_PUBLIC_BASE_URL: https://${FILES_DOMAIN}/maquette-public
+      S3_BUCKET_PUBLIC: maquette-public
+      S3_BUCKET_PRIVATE: maquette-private
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: "true"
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  # Migrations de la base + compte administrateur (à lancer à chaque mise à jour) :
+  #   docker compose run --rm migrate
+  migrate:
+    build:
+      context: ..
+      target: tools
+      args:
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+    image: maquette-tools:latest
+    profiles: ["tools"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://maquette:${POSTGRES_PASSWORD}@postgres:5432/maquette?schema=public
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_BASE_URL: https://${FILES_DOMAIN}/maquette-public
+      S3_BUCKET_PUBLIC: maquette-public
+      S3_BUCKET_PRIVATE: maquette-private
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: "true"
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      # Jamais de comptes de test (mots de passe connus) sur un serveur public.
+      SEED_TEST_USERS: "false"
+      SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: maquette
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: maquette
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maquette -d maquette"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    # Aucun port publié : la base n'est joignable que par les conteneurs.
+
+  minio:
+    image: pgsty/minio:latest # fork maintenu : les images officielles minio/* ne sont plus publiées
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    # Console d'administration uniquement en local sur le serveur (tunnel SSH, voir DEPLOIEMENT.md).
+    ports:
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+
+  # Crée les deux espaces de stockage au démarrage : public (modèles 3D, photos) et privé (logos clients…).
+  minio-init:
+    image: pgsty/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    # Public : lecture d'un fichier dont on connaît l'adresse, SANS pouvoir lister le contenu
+    # (la règle « download » de mc autorise aussi la liste de tous les fichiers).
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing local/maquette-public
+        mc mb --ignore-existing local/maquette-private
+        cat > /tmp/public.json <<'JSON'
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::maquette-public/*"]}]}
+        JSON
+        mc anonymous set-json /tmp/public.json local/maquette-public
+        mc anonymous set none local/maquette-private
+        echo "stockage prêt"
+    restart: "no"
+
+volumes:
+  pgdata:
+  miniodata:
+  caddy_data:
+  caddy_config:
