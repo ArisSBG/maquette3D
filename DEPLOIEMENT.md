@@ -320,14 +320,7 @@ docker compose logs -f caddy    # HTTPS et certificats
 | Le site s'affiche mais pas la 3D ni les photos | `fichiers.maquette.sacmh.bf` ne répond pas | Vérifier son enregistrement DNS et `docker compose logs caddy` |
 | Impossible de se connecter au back office | Compte non créé | `docker compose run --rm migrate`, puis vérifier `DEFAULT_ADMIN_*` dans `.env` |
 | La construction s'arrête (« Killed ») | Mémoire insuffisante | Ajouter la mémoire d'échange (étape 3) et relancer |
-| Port 80 ou 443 déjà utilisé | Un autre serveur web (Apache, Nginx) tourne déjà | `systemctl disable --now apache2 nginx`, ou voir ci-dessous |
-
-**Le VPS héberge déjà d'autres sites avec Nginx ?** Dans ce cas, ne lance pas le service `caddy` :
-publie le site sur un port local (ajoute `ports: ["127.0.0.1:3000:3000"]` au service `app`, et
-`127.0.0.1:9000:9000` au service `minio`), puis crée dans Nginx deux blocs `server` (un par
-sous-domaine) qui font `proxy_pass` vers ces ports, avec `proxy_set_header Host $host;` (obligatoire
-pour les liens signés des fichiers) et `client_max_body_size 80m;` (envoi des modèles 3D). Les
-certificats se font alors avec Certbot.
+| `port is already allocated` (80 ou 443) | Un autre site utilise déjà ces ports | Voir « Le port 80 est déjà utilisé par un autre site » ci-dessous |
 
 **Console du stockage (MinIO)**, pour voir les fichiers : elle n'est pas exposée sur Internet. Depuis
 ton PC, ouvre un tunnel SSH :
@@ -337,6 +330,59 @@ ssh -L 9001:127.0.0.1:9001 root@IP_DU_VPS
 ```
 
 puis va sur http://localhost:9001 avec `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`.
+
+---
+
+## Le port 80 est déjà utilisé par un autre site
+
+Message typique au démarrage : `Bind for 0.0.0.0:80 failed: port is already allocated`.
+Un seul programme peut tenir les ports 80 et 443, et Let's Encrypt en a besoin pour les certificats :
+on ne « change » donc pas le port de Maquette. C'est le serveur web de l'autre site qui transmet
+aussi les deux sous-domaines de Maquette. Le reste ne change pas.
+
+**1. Savoir quel serveur web tient le port 80** :
+
+```sh
+sudo ss -ltnp | grep -E ':(80|443) '
+docker ps --format "table {{.Names}}	{{.Image}}	{{.Ports}}"
+```
+
+- `nginx` dans la première commande (et pas dans la seconde) → Nginx installé sur le serveur : suivre ci-dessous.
+- un conteneur dans la seconde (nginx, traefik, nginx-proxy-manager, caddy…) → me transmettre la sortie
+  de ces deux commandes : la configuration dépend de ce proxy.
+
+**2. Démarrer Maquette sans son propre HTTPS.** Dans `deploy/.env`, la ligne `COMPOSE_PROFILES`
+doit être vide (ou absente) :
+
+```
+COMPOSE_PROFILES=
+APP_PORT=3000
+MINIO_PORT=9000
+```
+
+(Si 3000 ou 9000 sont déjà pris sur le serveur, choisir d'autres ports, par exemple 3100 et 9100.)
+Puis :
+
+```sh
+cd /opt/maquette/deploy
+docker compose rm -sf caddy     # retire le conteneur Caddy créé par la première tentative
+docker compose up -d
+curl -sI http://127.0.0.1:3000 | head -1     # doit répondre HTTP/1.1 200
+```
+
+**3. Ajouter les sous-domaines à Nginx et obtenir les certificats** :
+
+```sh
+cd /opt/maquette/deploy
+sudo cp nginx-maquette.conf /etc/nginx/sites-available/maquette
+sudo ln -s /etc/nginx/sites-available/maquette /etc/nginx/sites-enabled/maquette
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d maquette.sacmh.bf -d fichiers.maquette.sacmh.bf
+```
+
+`nginx -t` doit afficher « syntax is ok ». Certbot ajoute le HTTPS et renouvelle seul les certificats.
+L'autre site n'est pas touché : Nginx répartit selon le nom de domaine demandé.
 
 ---
 

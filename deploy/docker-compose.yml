@@ -5,8 +5,12 @@ name: maquette
 
 services:
   # HTTPS automatique (certificats Let's Encrypt) et répartition vers le site et le stockage.
+  # Lancé seulement si .env contient COMPOSE_PROFILES=caddy. Si le VPS a déjà un serveur web sur
+  # les ports 80/443 (autre site), ne pas l'activer : ce serveur transmet les deux sous-domaines
+  # aux ports locaux APP_PORT et MINIO_PORT (voir DEPLOIEMENT.md, « Le port 80 est déjà utilisé »).
   caddy:
     image: caddy:2.10-alpine
+    profiles: ["caddy"]
     restart: unless-stopped
     ports:
       - "80:80"
@@ -33,6 +37,9 @@ services:
     image: maquette-app:latest
     restart: unless-stopped
     env_file: .env
+    # Joignable uniquement depuis le serveur lui-même (pour un serveur web déjà installé).
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgresql://maquette:${POSTGRES_PASSWORD}@postgres:5432/maquette?schema=public
       AUTH_URL: https://${SITE_DOMAIN}
@@ -116,6 +123,7 @@ services:
       retries: 30
     # Console d'administration uniquement en local sur le serveur (tunnel SSH, voir DEPLOIEMENT.md).
     ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000" # fichiers, pour un serveur web déjà installé
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
 
   # Crée les deux espaces de stockage au démarrage : public (modèles 3D, photos) et privé (logos clients…).
