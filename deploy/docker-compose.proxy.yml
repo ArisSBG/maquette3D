@@ -1,0 +1,25 @@
+# Branche le site et les fichiers de Maquette sur le réseau Docker d'un proxy existant (ex. le Caddy
+# d'un autre projet qui tient déjà les ports 80/443). Le proxy les joint alors par leurs noms :
+#   maquette-app:3000    (le site)
+#   maquette-files:9000  (les fichiers)
+# Activation, dans deploy/.env :
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml
+#   PROXY_NETWORK=<nom du réseau du proxy, ex. fitai_default>
+#   COMPOSE_PROFILES=          (vide : pas de Caddy propre à Maquette)
+# Voir DEPLOIEMENT.md, « Le port 80 est déjà utilisé par un autre site ».
+services:
+  app:
+    networks:
+      default: {}
+      proxy:
+        aliases: [maquette-app]
+  minio:
+    networks:
+      default: {}
+      proxy:
+        aliases: [maquette-files]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?Renseigner PROXY_NETWORK dans deploy/.env}

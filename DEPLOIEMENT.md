@@ -348,8 +348,9 @@ docker ps --format "table {{.Names}}	{{.Image}}	{{.Ports}}"
 ```
 
 - `nginx` dans la première commande (et pas dans la seconde) → Nginx installé sur le serveur : suivre ci-dessous.
-- un conteneur dans la seconde (nginx, traefik, nginx-proxy-manager, caddy…) → me transmettre la sortie
-  de ces deux commandes : la configuration dépend de ce proxy.
+- un conteneur **Caddy** d'un autre projet dans la seconde (ex. `fitai-caddy-1`) → voir « Cas : le Caddy
+  d'un autre projet » plus bas.
+- un autre conteneur (traefik, nginx-proxy-manager…) → la configuration dépend de ce proxy.
 
 **2. Démarrer Maquette sans son propre HTTPS.** Dans `deploy/.env`, la ligne `COMPOSE_PROFILES`
 doit être vide (ou absente) :
@@ -383,6 +384,52 @@ sudo certbot --nginx -d maquette.sacmh.bf -d fichiers.maquette.sacmh.bf
 
 `nginx -t` doit afficher « syntax is ok ». Certbot ajoute le HTTPS et renouvelle seul les certificats.
 L'autre site n'est pas touché : Nginx répartit selon le nom de domaine demandé.
+
+### Cas : le Caddy d'un autre projet (conteneur) tient les ports 80/443
+
+Maquette rejoint le réseau Docker de ce Caddy, qui transmet les deux sous-domaines et gère leurs
+certificats. L'autre projet n'est pas modifié, à part deux blocs ajoutés à son Caddyfile.
+
+**1. Trouver le réseau et le Caddyfile de ce Caddy** (remplacer `fitai-caddy-1` si besoin) :
+
+```sh
+docker inspect fitai-caddy-1 --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+docker inspect fitai-caddy-1 --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'
+```
+
+La première ligne donne le nom du réseau (ex. `fitai_default`) ; la seconde, le fichier Caddyfile sur
+le serveur (la ligne qui finit par `-> /etc/caddy/Caddyfile`).
+
+**2. Dans `deploy/.env` de Maquette** :
+
+```
+COMPOSE_PROFILES=
+COMPOSE_PATH_SEPARATOR=:
+COMPOSE_FILE=docker-compose.yml:docker-compose.proxy.yml
+PROXY_NETWORK=fitai_default
+```
+
+puis redémarrer Maquette :
+
+```sh
+cd /opt/maquette/deploy
+docker rm -f maquette-caddy-1 2>/dev/null
+docker compose up -d
+```
+
+**3. Ajouter les deux sous-domaines à ce Caddy** : copier le contenu de
+`deploy/caddy-maquette.caddyfile` à la fin de son Caddyfile (chemin trouvé à l'étape 1), puis
+vérifier et recharger, sans couper l'autre site :
+
+```sh
+cat /opt/maquette/deploy/caddy-maquette.caddyfile | sudo tee -a CHEMIN_DU_CADDYFILE
+docker exec fitai-caddy-1 caddy validate --config /etc/caddy/Caddyfile
+docker exec fitai-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+```
+
+`validate` doit finir par « Valid configuration ». Si ce n'est pas le cas, ne pas lancer `reload` :
+retirer les lignes ajoutées et me transmettre le message. Les certificats HTTPS arrivent en
+quelques secondes (`docker logs fitai-caddy-1 --tail 30`).
 
 ---
 
