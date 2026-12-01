@@ -116,23 +116,16 @@ mkdir -p /opt/maquette && tar xzf /opt/maquette.tar.gz -C /opt/maquette && rm /o
 
 `git archive` n'envoie que ce qui est commité : jamais ton `.env` ni tes fichiers locaux.
 
-### Option B — un dépôt GitHub privé (conseillé pour les mises à jour)
+### Option B — depuis GitHub (conseillé pour les mises à jour)
 
-Crée un dépôt **privé** sur GitHub, puis sur ton PC :
-
-```powershell
-git remote add origin https://github.com/TON_COMPTE/maquette.git
-```
-
-```powershell
-git push -u origin main
-```
-
-Sur le serveur (GitHub demande un jeton d'accès personnel comme mot de passe) :
+Le code est sur **https://github.com/ArisSBG/maquette3D**. Sur le serveur :
 
 ```sh
-git clone https://github.com/TON_COMPTE/maquette.git /opt/maquette
+git clone https://github.com/ArisSBG/maquette3D.git /opt/maquette
 ```
+
+Si le dépôt est privé, GitHub demande ton identifiant et, comme mot de passe, un **jeton d'accès
+personnel** (GitHub › Settings › Developer settings › Personal access tokens, droit « Contents : read »).
 
 ---
 
